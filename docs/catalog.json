@@ -6,5 +6,15 @@
     "description": "Catch the lit tiles in a 20-second reflex challenge. Play with touch, mouse, or keys 1–9.",
     "mode": "embed",
     "url": "projects/neon-reflex/index.html"
+  },
+  {
+    "id": "orbit-courier",
+    "title": "Orbit Courier",
+    "category": "Games",
+    "description": "Time your docking maneuvers and deliver eight packages before you run out of chances.",
+    "mode": "embed",
+    "url": "projects/orbit-courier/index.html",
+    "source": "https://github.com/Josh236061/playlab-01-orbit-courier",
+    "playlabRelease": 1
   }
 ]

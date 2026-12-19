@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orbit Courier</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui,sans-serif;color:#e5f8fb;background:#081721}
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 30%,#133b48,#081721 65%)}
+main{width:min(100% - 2rem,34rem);padding:1.2rem 0;text-align:center}
+h1{font-size:clamp(2.2rem,8vw,4rem);letter-spacing:-.07em;line-height:1;margin:0 0 .5rem}
+p{margin:.45rem 0;color:#bbe0e7;line-height:1.45}
+.board{position:relative;width:min(100%,19rem,49dvh);min-width:min(100%,12rem);aspect-ratio:1;margin:1rem auto;border:1px solid #41636b;border-radius:50%;background:radial-gradient(circle,#1a4251,#102b38 58%,#081822);box-shadow:0 0 30px #5cd9d419}
+.ring{position:absolute;inset:14%;border:2px dashed #89c2cc82;border-radius:50%}
+.arm{position:absolute;inset:14%;transform:rotate(var(--angle,0deg));border-radius:50%}
+.dock span{position:absolute;left:50%;top:0;width:17%;height:9%;transform:translate(-50%,-50%);background:#f7b66d;border:2px solid #ffdfa4;border-radius:5px;box-shadow:0 0 15px #ffa653aa}
+.ship span{position:absolute;left:50%;top:0;width:10%;aspect-ratio:1;transform:translate(-50%,-50%);background:#a3fff2;clip-path:polygon(0 0,100% 50%,0 100%,24% 50%)}
+.board.aligned .dock span{background:#b4ffb9;box-shadow:0 0 22px #b4ffb9}
+.center{position:absolute;inset:34%;border-radius:50%;display:grid;place-items:center;border:1px solid #75aeb986;color:#d3f9f5;background:#0b2431;font-weight:800}
+#score{font-weight:800;color:white}#status{min-height:1.5em}
+.actions{display:flex;justify-content:center;gap:.6rem;flex-wrap:wrap}
+button{font:inherit;font-weight:800;border:1px solid #77e8d8;border-radius:.65rem;min-height:44px;padding:.5rem 1.2rem;background:#9af8e8;color:#092422;cursor:pointer}
+#pause{background:#133442;color:#d7f7f5;border-color:#658e99}button:focus-visible{outline:3px solid white;outline-offset:3px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body><main>
+<h1>Orbit Courier</h1>
+<p>Deliver 8 packages. Dock when your ship enters the glowing station. Three misses end the run.</p>
+<p id="score">Delivered 0 / 8 · 3 chances</p>
+<div class="board" aria-hidden="true"><div class="ring"></div><div class="arm dock"><span></span></div><div class="arm ship"><span></span></div><div class="center" id="signal">ORBIT</div></div>
+<p id="status" role="status">Tap the button or press Space to start.</p>
+<div class="actions"><button id="action">Start mission</button><button id="pause" hidden>Pause</button></div>
+</main>
+<script>
+'use strict';
+const board = document.querySelector('.board');
+const ship = document.querySelector('.ship');
+const dock = document.querySelector('.dock');
+const score = document.querySelector('#score');
+const signal = document.querySelector('#signal');
+const status = document.querySelector('#status');
+const action = document.querySelector('#action');
+const pause = document.querySelector('#pause');
+const goal = 8;
+const stations = [65, 200, 315, 95, 265, 20, 160, 345, 118, 290];
+let mode = 'ready';
+let angle = 0;
+let deliveries = 0;
+let chances = 3;
+let attempts = 0;
+let lastTime = 0;
+let frameId = 0;
+
+function isAligned() {
+  const gap = (angle - stations[attempts] + 540) % 360 - 180;
+  return Math.abs(gap) <= Math.max(8, 17 - deliveries);
+}
+function draw() {
+  ship.style.setProperty('--angle', angle + 'deg');
+  dock.style.setProperty('--angle', (stations[attempts] ?? stations.at(-1)) + 'deg');
+  const aligned = mode === 'playing' && isAligned();
+  board.classList.toggle('aligned', aligned);
+  const label = aligned ? 'DOCK' : 'ORBIT';
+  if (signal.textContent !== label) signal.textContent = label;
+}
+function tick(now) {
+  if (mode !== 'playing') return;
+  const seconds = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+  angle = (angle + seconds * (100 + deliveries * 15)) % 360;
+  draw();
+  frameId = requestAnimationFrame(tick);
+}
+function refreshScore() {
+  score.textContent = 'Delivered ' + deliveries + ' / ' + goal + ' · ' + chances + (chances === 1 ? ' chance' : ' chances');
+}
+function resume() {
+  mode = 'playing';
+  action.textContent = 'Dock';
+  pause.hidden = false;
+  lastTime = performance.now();
+  frameId = requestAnimationFrame(tick);
+  draw();
+}
+function start() {
+  deliveries = 0;
+  chances = 3;
+  attempts = 0;
+  angle = 0;
+  refreshScore();
+  status.textContent = 'Mission started. Watch the station.';
+  resume();
+}
+function attempt() {
+  const hit = isAligned();
+  if (hit) deliveries++;
+  else chances--;
+  attempts++;
+  refreshScore();
+  if (deliveries === goal || chances === 0) {
+    mode = 'ended';
+    cancelAnimationFrame(frameId);
+    action.textContent = 'Play again';
+    pause.hidden = true;
+    status.textContent = deliveries === goal ? 'Mission complete. All eight packages delivered!' : 'Mission over. You delivered ' + deliveries + ' of eight packages.';
+  } else {
+    status.textContent = hit ? 'Package delivered.' : 'Missed the station.';
+  }
+  draw();
+}
+function activate() {
+  if (mode === 'playing') attempt();
+  else if (mode === 'paused') {
+    resume();
+    status.textContent = 'Mission resumed.';
+  } else start();
+}
+function suspend() {
+  if (mode !== 'playing') return;
+  mode = 'paused';
+  cancelAnimationFrame(frameId);
+  pause.hidden = true;
+  action.textContent = 'Resume';
+  status.textContent = 'Mission paused.';
+  draw();
+}
+action.addEventListener('click', activate);
+pause.addEventListener('click', () => { suspend(); action.focus(); });
+document.addEventListener('keydown', event => {
+  if (event.code !== 'Space' || event.target === pause) return;
+  event.preventDefault();
+  if (!event.repeat) activate();
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) suspend(); });
+draw();
+</script></body></html>
