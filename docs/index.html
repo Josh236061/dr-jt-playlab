@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#141414">
+<meta name="description" content="Play browser games and explore technology, applications, IT, AI and cinematic projects by Dr. JT.">
+<title>Dr. JT Playlab</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="header"><div class="wrap bar">
+<a class="brand" href="./"><span class="mark" aria-hidden="true">▶</span> DR. JT <span>PLAYLAB</span></a>
+<nav aria-label="Main navigation"><a href="#library">Library</a><a href="https://github.com/Josh236061/dr-jt-playlab">GitHub</a></nav>
+</div></header>
+<main class="wrap">
+<section class="hero" aria-labelledby="hero-title">
+  <div class="intro"><h1 id="hero-title">Play what<br>I <em>build.</em></h1><p>Browser games, apps, tech demos, AI experiments, and cinematic projects by Dr. JT.</p><a class="primary" href="#library">Explore projects</a></div>
+  <a href="#play/neon-reflex" class="feature" aria-label="Play the featured project, Neon Reflex">
+    <div class="art reflex-art" aria-hidden="true"><div class="tiles"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+    <div class="feature-caption"><div><small>FEATURED GAME</small><strong>Neon Reflex</strong></div><span class="play-icon" aria-hidden="true">▶</span></div>
+  </a>
+</section>
+<section id="library" class="library" aria-labelledby="library-title">
+<div class="section-heading"><h2 id="library-title">Project library</h2><label class="search"><span aria-hidden="true">⌕</span><input type="search" id="search" placeholder="Search projects" aria-label="Search projects"></label></div>
+<div id="filters" class="filters" role="group" aria-label="Project categories"></div>
+<p id="status" role="status">Loading projects…</p>
+<div id="projects" class="cards"></div>
+<noscript><p><a href="projects/neon-reflex/">Play Neon Reflex</a></p></noscript>
+</section>
+</main>
+<footer><div class="wrap bar"><span>Dr. JT Playlab</span><a href="https://github.com/Josh236061/dr-jt-playlab#adding-a-project">Publishing guide</a></div></footer>
+<dialog id="player" aria-labelledby="player-title">
+<div class="player-bar"><h2 id="player-title"></h2><div><a id="standalone" target="_blank" rel="noopener">Open separately</a><form method="dialog"><button aria-label="Close player" autofocus>Close</button></form></div></div>
+<iframe id="screen" title="Project player" sandbox="allow-scripts allow-pointer-lock allow-forms" allow="fullscreen; autoplay" allowfullscreen></iframe>
+</dialog>
+</body>
+</html>

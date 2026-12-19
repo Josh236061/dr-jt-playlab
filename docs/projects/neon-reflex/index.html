@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Neon Reflex</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#160f1c;color:#fff3e9;font:1rem system-ui,sans-serif}
+main{width:min(90%,440px);padding:20px 0;text-align:center}
+h1{font-size:clamp(2rem,9vw,4rem);margin:0;line-height:1}
+p{line-height:1.5}
+button{font:inherit;font-weight:800;color:#231116;background:#ff896b;border:0;border-radius:.55rem;min-height:44px;padding:6px 18px;cursor:pointer}
+button:focus-visible{outline:3px solid white;outline-offset:4px}
+#board{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:18px auto;max-width:300px}
+#board button{aspect-ratio:1;background:#36213c;color:#fff3e9;font-size:1.2rem}
+#board button[data-active=true]{background:#ff896b;color:#231116}
+#board button:disabled{opacity:.55;cursor:default}
+</style></head>
+<body><main>
+<h1>Neon Reflex</h1>
+<p>Hit the lit tile before it moves. Tap, click, or press keys 1–9.</p>
+<p id="score">Score 0 · 20s</p>
+<div id="board" role="group" aria-label="Reflex tiles"></div>
+<p id="result" role="status"></p>
+<button id="start">Start round</button>
+</main>
+<script>
+'use strict';
+const board = document.querySelector('#board');
+const score = document.querySelector('#score');
+const result = document.querySelector('#result');
+const start = document.querySelector('#start');
+const tiles = [];
+let active = -1;
+let points = 0;
+let deadline = 0;
+let timer;
+let moveTimer;
+function moveTarget() {
+  clearTimeout(moveTimer);
+  if (active >= 0) tiles[active].dataset.active = 'false';
+  const offset = 1 + Math.floor(Math.random() * 8);
+  active = (active + offset) % tiles.length;
+  tiles[active].dataset.active = 'true';
+  moveTimer = setTimeout(moveTarget, 950);
+}
+function render() {
+  const seconds = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
+  score.textContent = 'Score ' + points + ' · ' + seconds + 's';
+  if (seconds) return;
+  clearInterval(timer);
+  clearTimeout(moveTimer);
+  deadline = 0;
+  active = -1;
+  for (const tile of tiles) {
+    tile.disabled = true;
+    tile.dataset.active = 'false';
+  }
+  result.textContent = 'Round complete. You hit ' + points + (points === 1 ? ' tile.' : ' tiles.');
+  start.disabled = false;
+  start.focus();
+}
+function hit(index) {
+  if (index !== active || performance.now() >= deadline) return;
+  points++;
+  moveTarget();
+  render();
+}
+for (let index = 0; index < 9; index++) {
+  const tile = document.createElement('button');
+  tile.type = 'button';
+  tile.textContent = String(index + 1);
+  tile.disabled = true;
+  tile.addEventListener('click', () => hit(index));
+  board.append(tile);
+  tiles.push(tile);
+}
+start.addEventListener('click', () => {
+  points = 0;
+  deadline = performance.now() + 20000;
+  start.disabled = true;
+  result.textContent = '';
+  for (const tile of tiles) tile.disabled = false;
+  tiles[0].focus();
+  active = Math.floor(Math.random() * tiles.length);
+  moveTarget();
+  render();
+  timer = setInterval(render, 100);
+});
+window.addEventListener('keydown', event => {
+  if (!event.repeat && /^[1-9]$/.test(event.key)) hit(Number(event.key) - 1);
+});
+</script></body></html>
