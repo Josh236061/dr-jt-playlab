@@ -1,4 +1,4 @@
-# Dr. JT Playlab
+# Dr. JT DemoLab
 
 The public site is served from `main` → `/docs` with GitHub Pages.
 
