@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111923">
+<title>Time Lattice</title>
+<style>
+:root{color-scheme:dark;--bg:#111923;--surface:#19242f;--line:#344453;--text:#f6f1e6;--muted:#b0c0c5;--lime:#d7ed83;font:16px system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text)}
+main{max-width:68rem;width:calc(100% - 2rem);padding:clamp(1.2rem,4vw,2.8rem) 0;margin:auto}
+h1,h2,p{margin:0}
+h1{font-size:clamp(2.5rem,7vw,4.5rem);line-height:1;letter-spacing:-.075em}
+header p{color:var(--muted);line-height:1.45;margin-top:.7rem;max-width:48ch}
+.layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(16rem,1fr);gap:.85rem;margin-top:1.3rem}
+.stage,.controls{border:1px solid var(--line);border-radius:.9rem}
+.stage{position:relative;background:#111e27;overflow:hidden;min-width:0}
+canvas{display:block;width:100%;height:clamp(16.8rem,48vh,26rem)}
+.controls{background:var(--surface);padding:1rem 1.1rem}
+h2{font-size:1.05rem}
+fieldset{border:0;padding:0;margin:0;min-width:0}
+fieldset + fieldset{border-top:1px solid var(--line);margin-top:1rem;padding-top:1rem}
+h2 + fieldset{margin-top:.65rem}
+.row{display:flex;justify-content:space-between;align-items:center;gap:.5rem}
+output{font-variant-numeric:tabular-nums;color:var(--lime)}
+label{font-size:.9rem}
+input[type=range]{width:100%;margin:.4rem 0 .7rem;min-height:28px;accent-color:var(--lime);cursor:pointer}
+button,select{font:inherit;color:var(--text);background:#243343;border:1px solid #536576;border-radius:.42rem;padding:.4rem .65rem;min-height:40px;font-size:.9rem}
+button{cursor:pointer;font-weight:720}
+button.primary{color:#20280e;background:var(--lime);border-color:var(--lime)}
+:focus-visible{outline:3px solid #f1bd80;outline-offset:3px}
+.actions{display:flex;flex-wrap:wrap;gap:.45rem}
+.key{position:absolute;left:.75rem;bottom:.85rem;color:var(--muted);font: .75rem ui-monospace,monospace;pointer-events:none}
+.key b{color:var(--lime)}
+@media(max-width:720px){.layout{grid-template-columns:1fr}canvas{height:clamp(15rem,45vh,22rem)}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Time Lattice</h1><p>Scrub time to see a wave reshape a three-dimensional lattice. Orbit the camera to view the same moment from another angle.</p></header>
+<div class="layout">
+<div class="stage"><canvas id="scene" role="img" aria-label="A three-dimensional wire lattice animated by a wave, with adjustable time and camera angle.">Interactive wire lattice visualization.</canvas><span class="key" aria-hidden="true"><b>●</b> Higher point</span></div>
+<div class="controls">
+<h2>Time and camera</h2>
+<fieldset aria-label="Time controls">
+<label class="row" for="time">Time <output for="time" id="time-value">0.00 s</output></label>
+<input type="range" id="time" min="0" max="12" step=".04" value="0" aria-valuetext="0.00 seconds">
+<div class="actions"><button type="button" class="primary" id="play" aria-pressed="false">Play</button><button type="button" id="reset">Reset time</button></div>
+</fieldset>
+<fieldset aria-label="Camera and wave controls">
+<label class="row" for="orbit">Camera orbit <output for="orbit" id="orbit-value">−36°</output></label>
+<input type="range" id="orbit" min="-180" max="180" step="1" value="-36">
+<div class="row"><label for="wave">Wave</label><select id="wave"><option value="ripple">Ripple</option><option value="cross">Crosscurrent</option><option value="pulse">Pulse</option></select></div>
+</fieldset>
+</div>
+</div>
+</main>
+<script>
+'use strict';
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const scrub = document.getElementById('time');
+const camera = document.getElementById('orbit');
+const wave = document.getElementById('wave');
+const timeValue = document.getElementById('time-value');
+const orbitValue = document.getElementById('orbit-value');
+const play = document.getElementById('play');
+const period = 12;
+const divisions = 13;
+let time = 0;
+let playing = false;
+let request = 0;
+let lastFrame = 0;
+let canvasWidth = 0;
+let canvasHeight = 0;
+
+function heightAt(x, z, phase) {
+  switch (wave.value) {
+    case 'cross':
+      return .62 * Math.sin(x * 1.4 - phase) + .48 * Math.cos(z * 1.6 + phase * 2);
+    case 'pulse': {
+      const radius = 1.5 + 1.15 * Math.sin(phase);
+      const distance = Math.hypot(x, z) - radius;
+      return 1.5 * Math.exp(-3 * distance ** 2) - .38;
+    }
+    default: {
+      const distance = Math.hypot(x, z);
+      return 1.25 * Math.cos(distance * 2.25 - phase * 2) / (1 + distance * .32);
+    }
+  }
+}
+
+function draw() {
+  if (!ctx || canvasWidth < 1 || canvasHeight < 1) return;
+  const w = canvasWidth;
+  const h = canvasHeight;
+  const yaw = Number(camera.value) * Math.PI / 180;
+  const cos = Math.cos(yaw);
+  const sin = Math.sin(yaw);
+  const phase = time * Math.PI * 2 / period;
+  const scale = Math.min(w / 9.25, h / 5.7);
+  function project(x, y, z) {
+    const left = x * cos - z * sin;
+    const forward = x * sin + z * cos;
+    const vertical = y * .85 - forward * .53;
+    const depth = y * .53 + forward * .85;
+    const zoom = 12 / (12 - depth);
+    return {x: w / 2 + left * scale * zoom, y: h * .51 - vertical * scale * zoom, depth, height: y};
+  }
+
+  const lighting = ctx.createRadialGradient(w * .56, h * .35, 12, w * .5, h * .48, Math.max(w, h) * .68);
+  lighting.addColorStop(0, '#233e43');
+  lighting.addColorStop(1, '#0d1820');
+  ctx.fillStyle = lighting;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = 'rgba(122,152,151,.24)';
+  ctx.lineWidth = 1;
+  for (let n = -3; n <= 3; n++) {
+    const lines = [
+      [project(n, -1.6, -3), project(n, -1.6, 3)],
+      [project(-3, -1.6, n), project(3, -1.6, n)]
+    ];
+    for (const [a, b] of lines) {
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+  }
+
+  const mesh = [];
+  for (let row = 0; row < divisions; row++) {
+    const points = [];
+    const z = row * .5 - 3;
+    for (let column = 0; column < divisions; column++) {
+      const x = column * .5 - 3;
+      points.push(project(x, heightAt(x, z, phase), z));
+    }
+    mesh.push(points);
+  }
+
+  const edges = [];
+  for (let row = 0; row < divisions; row++) {
+    for (let column = 0; column < divisions; column++) {
+      const start = mesh[row][column];
+      if (column + 1 < divisions) edges.push([start, mesh[row][column + 1]]);
+      if (row + 1 < divisions) edges.push([start, mesh[row + 1][column]]);
+    }
+  }
+  edges.sort(([a,b], [c,d]) => a.depth + b.depth - c.depth - d.depth);
+  for (const [a, b] of edges) {
+    const raised = (a.height + b.height) / 2;
+    ctx.strokeStyle = raised > .25 ? 'rgba(220,243,132,.78)' : 'rgba(103,192,185,.58)';
+    ctx.lineWidth = raised > .25 ? 1.45 : 1;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#e5f7a3';
+  for (const point of mesh.flat()) {
+    if (point.height > .65) {
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+function showTime() {
+  scrub.value = time;
+  timeValue.value = time.toFixed(2) + ' s';
+  scrub.setAttribute('aria-valuetext', time.toFixed(2) + ' seconds');
+  draw();
+}
+function changePlaying(next) {
+  playing = next;
+  play.textContent = playing ? 'Pause' : 'Play';
+  play.setAttribute('aria-pressed', String(playing));
+  if (playing) {
+    lastFrame = 0;
+    request = requestAnimationFrame(frame);
+  } else {
+    cancelAnimationFrame(request);
+  }
+}
+function frame(now) {
+  if (!playing) return;
+  if (lastFrame) time = (time + Math.min(100, now - lastFrame) / 1000) % period;
+  lastFrame = now;
+  showTime();
+  request = requestAnimationFrame(frame);
+}
+function resize() {
+  const bounds = canvas.getBoundingClientRect();
+  const dpi = Math.min(window.devicePixelRatio || 1, 2);
+  canvasWidth = bounds.width;
+  canvasHeight = bounds.height;
+  if (!ctx || !canvasWidth || !canvasHeight) return;
+  canvas.width = Math.max(1, Math.round(canvasWidth * dpi));
+  canvas.height = Math.max(1, Math.round(canvasHeight * dpi));
+  ctx.setTransform(canvas.width / canvasWidth, 0, 0, canvas.height / canvasHeight, 0, 0);
+  draw();
+}
+
+scrub.addEventListener('input', () => {
+  if (playing) changePlaying(false);
+  time = scrub.valueAsNumber;
+  showTime();
+});
+camera.addEventListener('input', () => {
+  orbitValue.value = camera.value.replace('-', '−') + '°';
+  draw();
+});
+wave.addEventListener('change', draw);
+play.addEventListener('click', () => changePlaying(!playing));
+document.getElementById('reset').addEventListener('click', () => {
+  if (playing) changePlaying(false);
+  time = 0;
+  showTime();
+});
+new ResizeObserver(resize).observe(canvas);
+resize();
+showTime();
+</script>
+</body>
+</html>

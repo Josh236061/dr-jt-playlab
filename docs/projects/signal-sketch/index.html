@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Signal Sketch</title>
+<style>
+:root {
+  font-family: system-ui, sans-serif;
+  color: #f1f6ff;
+  background: #0d1425;
+  color-scheme: dark;
+  --muted: #b1bdd3;
+  --outline: #334361;
+  --signal: #72e8cd;
+  --sample: #ffca82;
+  --alias: #bfacff;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: radial-gradient(ellipse at 70% 0%, #26315c, transparent 65%); }
+main { width: min(100% - 2rem, 68rem); margin: auto; padding: 1.2rem 0 2rem; }
+h1, h2, p, figure { margin: 0; }
+h1 { font-size: clamp(2.45rem, 8vw, 4rem); line-height: 1.02; letter-spacing: -.075em; }
+h2 { font-size: 1.13rem; }
+p { color: var(--muted); line-height: 1.5; }
+header p { max-width: 44rem; margin-top: .5rem; }
+.layout { display: grid; grid-template-columns: minmax(14rem, .85fr) minmax(0, 1.8fr); gap: .85rem; margin-top: 1.2rem; }
+.panel { min-width: 0; border: 1px solid var(--outline); background: #111b30; border-radius: 1rem; padding: 1rem; }
+.controls { display: grid; gap: 1rem; align-content: start; }
+label, legend { font-weight: 650; }
+select, button, input { font: inherit; }
+select, button { background: #202e4a; color: inherit; border: 1px solid #50627f; padding: .5rem .65rem; border-radius: .55rem; min-height: 44px; }
+select { width: 100%; margin-top: .4rem; }
+button { text-align: left; cursor: pointer; }
+button:hover { border-color: var(--signal); }
+:focus-visible { outline: 3px solid var(--sample); outline-offset: 3px; }
+input[type="range"] { width: 100%; margin: .35rem 0 0; accent-color: var(--signal); min-height: 30px; }
+.range-label { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
+output { font-variant-numeric: tabular-nums; color: var(--signal); white-space: nowrap; }
+.examples { display: grid; gap: .45rem; }
+.examples h2 { margin-bottom: .1rem; }
+.graph { display: grid; align-content: start; gap: .7rem; }
+canvas { display: block; width: 100%; height: clamp(14rem, 38dvh, 21rem); background: #0b1427; border-radius: .65rem; }
+.legend { display: flex; flex-wrap: wrap; gap: .45rem 1.1rem; padding: 0; margin: 0; list-style: none; color: var(--muted); }
+.legend li::before { display: inline-block; content: ''; width: 1rem; height: .25rem; border-radius: .2rem; margin: 0 .4rem .2rem 0; background: var(--signal); }
+.legend [data-key="samples"]::before { background: var(--sample); width: .52rem; height: .52rem; border-radius: 50%; margin-bottom: .1rem; }
+.legend [data-key="alias"]::before { background: repeating-linear-gradient(90deg, var(--alias) 0 4px, transparent 4px 7px); }
+#interpretation { padding: .65rem .75rem; background: #1a2944; border-left: 3px solid var(--signal); border-radius: .25rem .55rem .55rem .25rem; color: #eaf2ff; }
+#interpretation[data-caution="true"] { border-color: var(--sample); }
+[hidden] { display: none !important; }
+@media (max-width: 690px) { .layout { grid-template-columns: 1fr; } .graph { grid-row: 1; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Signal Sketch</h1>
+<p>Change a waveform and its sample rate to see what a sensor records.</p>
+</header>
+<div class="layout">
+<section class="panel controls" aria-label="Signal controls">
+<div><label for="shape">Waveform</label>
+<select id="shape">
+<option value="sine">Sine</option><option value="triangle">Triangle</option><option value="square">Square</option>
+</select></div>
+<div><div class="range-label"><label for="frequency">Signal frequency</label><output id="frequency-label" for="frequency">5 Hz</output></div>
+<input id="frequency" type="range" min="1" max="30" value="5"></div>
+<div><div class="range-label"><label for="rate">Sample rate</label><output id="rate-label" for="rate">24 Hz</output></div>
+<input id="rate" type="range" min="4" max="80" value="24"></div>
+<div class="examples">
+<h2>Try an example</h2>
+<button type="button" data-signal="5" data-sampling="24">Capture a 5 Hz wave</button>
+<button type="button" data-signal="10" data-sampling="14">See a 4 Hz alias</button>
+</div>
+</section>
+<figure class="panel graph">
+<h2>One second of signal</h2>
+<canvas id="chart" role="img" aria-label="Waveform chart" aria-describedby="interpretation">Use the text summary below to compare the signal and its sample rate.</canvas>
+<ul class="legend" aria-label="Chart legend">
+<li>Input signal</li><li data-key="samples">Samples</li><li id="alias-key" data-key="alias" hidden>Sine alias</li>
+</ul>
+<figcaption id="interpretation" aria-live="polite"></figcaption>
+</figure>
+</div>
+</main>
+<script>
+'use strict';
+const shape = document.getElementById('shape');
+const frequency = document.getElementById('frequency');
+const rate = document.getElementById('rate');
+const chart = document.getElementById('chart');
+const context = chart.getContext('2d');
+const interpretation = document.getElementById('interpretation');
+let signal = 5;
+let sampling = 24;
+let signedAlias = 5;
+let showAlias = false;
+const phase = Math.PI / 5;
+
+function wave(cycles, kind) {
+  const sine = Math.sin(2 * Math.PI * cycles + phase);
+  if (kind === 'triangle') return 2 * Math.asin(sine) / Math.PI;
+  if (kind === 'square') return sine >= 0 ? 1 : -1;
+  return sine;
+}
+
+function draw() {
+  if (!context) return;
+  const width = chart.clientWidth;
+  const height = chart.clientHeight;
+  if (width < 100 || height < 70) return;
+  const scale = Math.min(window.devicePixelRatio || 1, 2);
+  chart.width = Math.round(width * scale);
+  chart.height = Math.round(height * scale);
+  context.setTransform(scale, 0, 0, scale, 0, 0);
+  const left = 37;
+  const right = width - 18;
+  const top = 18;
+  const bottom = height - 29;
+  const x = seconds => left + seconds * (right - left);
+  const y = amplitude => (top + bottom) / 2 - amplitude * (bottom - top) / 2.25;
+  context.font = '12px system-ui, sans-serif';
+  context.fillStyle = '#b1bdd3';
+  context.strokeStyle = '#334361';
+  context.lineWidth = 1;
+  const tickCount = width < 350 ? 2 : 4;
+
+  for (let tick = 0; tick <= tickCount; tick++) {
+    const time = tick / tickCount;
+    context.beginPath();
+    context.moveTo(x(time), top);
+    context.lineTo(x(time), bottom);
+    context.stroke();
+    context.textAlign = 'center';
+    context.fillText(time === 1 ? '1 s' : String(time), x(time), height - 9);
+  }
+  for (const amplitude of [-1, 0, 1]) {
+    context.beginPath();
+    context.moveTo(left, y(amplitude));
+    context.lineTo(right, y(amplitude));
+    context.stroke();
+    context.textAlign = 'right';
+    context.fillText(String(amplitude), left - 8, y(amplitude) + 4);
+  }
+  function trace(hz, kind, color, dash) {
+    context.strokeStyle = color;
+    context.lineWidth = 2;
+    context.setLineDash(dash);
+    context.beginPath();
+    for (let step = 0; step <= 1000; step++) {
+      const time = step / 1000;
+      const amplitude = wave(time * hz, kind);
+      if (step === 0) context.moveTo(x(time), y(amplitude));
+      else context.lineTo(x(time), y(amplitude));
+    }
+    context.stroke();
+    context.setLineDash([]);
+  }
+  trace(signal, shape.value, '#72e8cd', []);
+  if (showAlias) trace(signedAlias, 'sine', '#bfacff', [6, 4]);
+  context.fillStyle = '#ffca82';
+  for (let point = 0; point <= sampling; point++) {
+    const time = point / sampling;
+    context.beginPath();
+    context.arc(x(time), y(wave(signal * time, shape.value)), 3, 0, 2 * Math.PI);
+    context.fill();
+  }
+}
+
+function refresh() {
+  signal = Number(frequency.value);
+  sampling = Number(rate.value);
+  const nyquist = sampling / 2;
+  signedAlias = signal - Math.round(signal / sampling) * sampling;
+  showAlias = shape.value === 'sine' && signal > nyquist;
+  const frequencyMessage = signal > nyquist
+    ? 'The ' + signal + ' Hz fundamental exceeds the ' + nyquist + ' Hz Nyquist limit.'
+    : signal === nyquist
+      ? 'The fundamental is exactly at the ' + nyquist + ' Hz Nyquist limit. At that boundary, the samples depend on phase.'
+      : 'The ' + signal + ' Hz fundamental is below the ' + nyquist + ' Hz Nyquist limit.';
+  let detail = '';
+  if (showAlias) {
+    detail = signedAlias === 0 ? ' The samples look like a constant signal.' : ' A ' + Math.abs(signedAlias) + ' Hz sine can produce these same samples.';
+  } else if (shape.value !== 'sine') {
+    detail = ' This waveform also has higher harmonics that can alias.';
+  }
+  interpretation.textContent = frequencyMessage + detail;
+  interpretation.dataset.caution = String(signal >= nyquist);
+  document.getElementById('alias-key').hidden = !showAlias;
+  document.getElementById('frequency-label').textContent = signal + ' Hz';
+  document.getElementById('rate-label').textContent = sampling + ' Hz';
+  frequency.setAttribute('aria-valuetext', signal + ' hertz');
+  rate.setAttribute('aria-valuetext', sampling + ' samples per second');
+  draw();
+}
+
+for (const input of [shape, frequency, rate]) input.addEventListener('input', refresh);
+for (const button of document.querySelectorAll('[data-signal]')) {
+  button.addEventListener('click', () => {
+    shape.value = 'sine';
+    frequency.value = button.dataset.signal;
+    rate.value = button.dataset.sampling;
+    refresh();
+  });
+}
+if ('ResizeObserver' in window) new ResizeObserver(draw).observe(chart);
+else window.addEventListener('resize', draw);
+refresh();
+</script>
+</body>
+</html>

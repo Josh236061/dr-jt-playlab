@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cinematic Cutroom</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui,sans-serif;background:#141319;color:#fff2df;--edge:#554147;--bronze:#f4ae79;--panel:#211b23;--muted:#d3b8b2}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 12% 4%,#422830,#141319 62%);min-height:100dvh}
+main{width:min(68rem,calc(100% - 2rem));margin:auto;padding:1.65rem 0 2rem}
+h1,h2,p{margin:0}h1{font:normal clamp(2.45rem,7vw,4.65rem)/.94 Georgia,serif;letter-spacing:-.06em}header p{color:var(--muted);margin:.65rem 0 1.05rem}
+.room{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:.85rem}
+.panel{background:var(--panel);border:1px solid var(--edge);border-radius:.85rem;padding:.8rem;min-width:0}
+canvas{width:100%;height:auto;display:block;aspect-ratio:16/9;background:#271925;border-radius:.5rem}
+.scene{display:flex;align-items:center;justify-content:space-between;gap:.45rem;flex-wrap:wrap;margin:.65rem 0}
+.scene strong{font-size:1.1rem}.stamp{font:600 .9rem ui-monospace,monospace;color:var(--bronze)}
+.transport{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
+button,input{font:inherit}button{min-height:44px;padding:.42rem .68rem;color:#fff2df;background:#352831;border:1px solid #70565b;border-radius:.45rem;font-weight:650;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}button[aria-pressed=true]{border-color:var(--bronze);color:var(--bronze)}#play{background:var(--bronze);color:#291c24;border-color:var(--bronze)}
+input[type=range]{flex:1;min-width:8rem;accent-color:var(--bronze)}
+input[type=number]{width:4.2rem;min-height:44px;background:#19151d;color:#fff2df;border:1px solid #70565b;border-radius:.45rem;padding:.35rem}
+:focus-visible{outline:3px solid #ffd4a1;outline-offset:2px}
+h2{font:normal 1.6rem Georgia,serif}ol{list-style:none;padding:0;margin:.55rem 0 0;display:grid;gap:.5rem}
+li{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem;border-top:1px solid var(--edge);padding-top:.5rem}
+li button:first-child{text-align:left;flex:1;min-width:8.3rem}#status{color:var(--muted);font-size:.9rem;margin-top:.6rem;min-height:1.25rem}
+@media(max-width:740px){.room{grid-template-columns:1fr}main{padding-top:1.2rem}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Cinematic Cutroom</h1><p>Edit the timing and shot order of <em>The Beacon Run</em>, an original animated short.</p></header>
+<div class="room">
+<section class="panel" aria-label="Film preview">
+<canvas id="preview" width="960" height="540" role="img" aria-label="Animated coastal landscape"></canvas>
+<div class="scene"><strong id="scene">Headland</strong><span id="stamp" class="stamp">0.0 / 15.0 s</span></div>
+<div class="transport"><button id="play">Play cut</button><label for="seek">Timeline</label><input id="seek" type="range" min="0" max="15" step="0.05" value="0"></div>
+</section>
+<section class="panel" aria-labelledby="shots-heading"><h2 id="shots-heading">Shot order</h2>
+<ol id="shots"></ol><p id="status" role="status"></p>
+</section>
+</div>
+</main>
+<script>
+'use strict';
+const sequence = [
+  {name:'Headland', seconds:5, sky:['#282348','#dd7d66','#ffc28c'], rock:'#282648', water:'#292a53', light:'#ffd687', framing:0},
+  {name:'Across the Inlet', seconds:5, sky:['#183146','#5b7d92','#dd9e95'], rock:'#192d40', water:'#19374e', light:'#dfa6a1', framing:1},
+  {name:'The Beacon', seconds:5, sky:['#17142c','#39365d','#a37888'], rock:'#221c38', water:'#20253f', light:'#ffe49b', framing:2}
+];
+const canvas = document.querySelector('#preview');
+const ctx = canvas.getContext('2d');
+const play = document.querySelector('#play');
+const seek = document.querySelector('#seek');
+const stamp = document.querySelector('#stamp');
+const scene = document.querySelector('#scene');
+const list = document.querySelector('#shots');
+const status = document.querySelector('#status');
+const width = canvas.width, height = canvas.height;
+const horizon = 322;
+let position = 0;
+let running = false;
+let previous = 0;
+let frameId = 0;
+const rows = new Map();
+
+function totalTime() {
+  return sequence.reduce((sum, shot) => sum + shot.seconds, 0);
+}
+function shotStart(index) {
+  return sequence.slice(0, index).reduce((sum, shot) => sum + shot.seconds, 0);
+}
+function currentShot() {
+  let start = 0;
+  for (const shot of sequence) {
+    if (position < start + shot.seconds || shot === sequence.at(-1)) return {shot, progress:(position-start)/shot.seconds};
+    start += shot.seconds;
+  }
+}
+function polygon(fill, points) {
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.moveTo(...points[0]);
+  for (const point of points.slice(1)) ctx.lineTo(...point);
+  ctx.closePath();
+  ctx.fill();
+}
+function circle(fill, x, y, radius) {
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.arc(x,y,radius,0,Math.PI*2);
+  ctx.fill();
+}
+function paint(shot, progress) {
+  const shift = (progress-.5)*48;
+  const sky = ctx.createLinearGradient(0,0,0,horizon);
+  shot.sky.forEach((color,i)=>sky.addColorStop(i*.5,color));
+  ctx.fillStyle=sky;
+  ctx.fillRect(0,0,width,height);
+  const sunX=[637,326,680][shot.framing]+shift;
+  circle(shot.light,sunX,176,shot.framing===2?23:58);
+  ctx.fillStyle=shot.water;
+  ctx.fillRect(0,horizon,width,height-horizon);
+  for(let n=0;n<42;n++){
+    const depth=n/42;
+    const y=horizon+depth*depth*215;
+    const x=(n*137+Math.sin(n+progress*5)*28+width)%width;
+    ctx.globalAlpha=.12+depth*.18;
+    ctx.fillStyle=shot.light;
+    ctx.fillRect(x,y,14+depth*36,1+depth*2);
+  }
+  ctx.globalAlpha=1;
+  const ridge=[[-80,292],[0,255],[125,267],[222,194],[299,229],[396,213],[492,281],[614,316],[627,337],[-80,337]];
+  polygon(shot.rock,ridge.map(([x,y])=>[x+shift+shot.framing*32,y]));
+  polygon('#161727',[[0,378],[147,361],[249,412],[364,423],[471,467],[522,540],[0,540]]);
+  const shoreX=[870,832,727][shot.framing]-shift;
+  polygon('#151526',[[shoreX-166,540],[shoreX-130,449],[shoreX-102,408],[shoreX+48,365],[width,386],[width,height]]);
+  const top=[297,258,192][shot.framing];
+  const scale=[.56,.82,1.22][shot.framing];
+  polygon('#e6c3a0',[[shoreX-22*scale,396],[shoreX-10*scale,top],[shoreX+10*scale,top],[shoreX+22*scale,396]]);
+  ctx.fillStyle='#402b45';
+  ctx.fillRect(shoreX-18*scale,top-14*scale,36*scale,20*scale);
+  polygon('#292036',[[shoreX-24*scale,top-13*scale],[shoreX,top-33*scale],[shoreX+24*scale,top-13*scale]]);
+  const beamX=shoreX-420+Math.sin(progress*Math.PI*2)*145;
+  const beam=ctx.createLinearGradient(shoreX,top-4,beamX,top-36);
+  beam.addColorStop(0,'#ffe4a7a8');beam.addColorStop(1,'#ffe4a700');
+  polygon(beam,[[shoreX,top-5],[beamX,top-105],[beamX,top+17]]);
+  circle('#fff1bd',shoreX,top-4,5*scale);
+}
+function render() {
+  const {shot,progress} = currentShot();
+  paint(shot,progress);
+  if (scene.textContent !== shot.name) {
+    scene.textContent=shot.name;
+    canvas.setAttribute('aria-label','Animated coastal landscape, '+shot.name);
+  }
+  stamp.textContent=position.toFixed(1)+' / '+totalTime().toFixed(1)+' s';
+  seek.max=totalTime();
+  seek.value=position;
+  for (const [item,button] of rows) button.setAttribute('aria-pressed',String(item===shot));
+}
+function stop() {
+  running=false;
+  cancelAnimationFrame(frameId);
+  play.textContent='Play cut';
+}
+function step(now) {
+  if (!running) return;
+  position=Math.min(totalTime(),position+(now-previous)/1000);
+  previous=now;
+  render();
+  if (position>=totalTime()) stop();
+  else frameId=requestAnimationFrame(step);
+}
+function control(label, callback) {
+  const button=document.createElement('button');
+  button.type='button';
+  button.textContent=label;
+  button.addEventListener('click',callback);
+  return button;
+}
+function move(index, offset) {
+  stop();
+  const target=index+offset;
+  const [shot]=sequence.splice(index,1);
+  sequence.splice(target,0,shot);
+  position=shotStart(target);
+  renderList();
+  rows.get(shot).focus();
+  render();
+  status.textContent=shot.name+' moved to slot '+(target+1)+'.';
+}
+function renderList() {
+  list.replaceChildren();
+  rows.clear();
+  sequence.forEach((shot,index)=>{
+    const row=document.createElement('li');
+    const jump=control(shot.name,()=>{
+      stop();
+      position=shotStart(index);
+      render();
+      status.textContent='Viewing '+shot.name+'.';
+    });
+    rows.set(shot,jump);
+    const length=document.createElement('input');
+    length.type='number';length.min=1;length.max=12;length.value=shot.seconds;
+    length.setAttribute('aria-label',shot.name+' duration in seconds');
+    length.addEventListener('change',()=>{
+      const value=Number(length.value);
+      if (!length.value || !Number.isInteger(value) || value<1 || value>12) {
+        length.value=shot.seconds;
+        status.textContent='Enter a whole shot duration from 1 to 12 seconds.';
+        return;
+      }
+      stop();
+      shot.seconds=value;
+      position=shotStart(index);
+      render();
+      status.textContent=shot.name+' duration set to '+value+' seconds.';
+    });
+    const earlier=control('Earlier',()=>move(index,-1));
+    const later=control('Later',()=>move(index,1));
+    earlier.setAttribute('aria-label','Move '+shot.name+' earlier');
+    later.setAttribute('aria-label','Move '+shot.name+' later');
+    earlier.disabled=index===0;later.disabled=index===sequence.length-1;
+    row.append(jump,length,earlier,later);
+    list.append(row);
+  });
+}
+play.addEventListener('click',()=>{
+  if (running) {
+    stop();
+    return;
+  }
+  if (position>=totalTime()) position=0;
+  previous=performance.now();
+  running=true;
+  play.textContent='Pause cut';
+  frameId=requestAnimationFrame(step);
+});
+seek.addEventListener('input',()=>{
+  stop();
+  position=Number(seek.value);
+  render();
+});
+renderList();
+render();
+</script>
+</body>
+</html>

@@ -26,5 +26,68 @@
     "url": "projects/focus-ledger/index.html",
     "source": "https://github.com/Josh236061/playlab-02-focus-ledger",
     "playlabRelease": 2
+  },
+  {
+    "id": "signal-sketch",
+    "title": "Signal Sketch",
+    "category": "Technology",
+    "description": "Explore how signal frequency and sample rate interact on an interactive waveform chart.",
+    "mode": "embed",
+    "url": "projects/signal-sketch/index.html",
+    "source": "https://github.com/Josh236061/playlab-signal-sketch"
+  },
+  {
+    "id": "boundary-lab",
+    "title": "Boundary Lab",
+    "category": "A.I.",
+    "description": "Train a local k-nearest-neighbor classifier, adjust its settings, and test predictions on an interactive map.",
+    "mode": "embed",
+    "url": "projects/boundary-lab/index.html",
+    "source": "https://github.com/Josh236061/playlab-boundary-lab"
+  },
+  {
+    "id": "recovery-window",
+    "title": "Recovery Window",
+    "category": "I.T.",
+    "description": "Estimate backup restore time, compare it with your recovery-time objective, and calculate the throughput you need.",
+    "mode": "embed",
+    "url": "projects/recovery-window/index.html",
+    "source": "https://github.com/Josh236061/playlab-recovery-window"
+  },
+  {
+    "id": "shape-foundry",
+    "title": "Shape Foundry",
+    "category": "2D Designs",
+    "description": "Create seeded geometric patterns with interchangeable motifs, palettes, and detail levels.",
+    "mode": "embed",
+    "url": "projects/shape-foundry/index.html",
+    "source": "https://github.com/Josh236061/playlab-shape-foundry"
+  },
+  {
+    "id": "prism-studio",
+    "title": "Prism Studio",
+    "category": "3D Designs",
+    "description": "Orbit three faceted 3D forms with adjustable camera angles, zoom, and materials.",
+    "mode": "embed",
+    "url": "projects/prism-studio/index.html",
+    "source": "https://github.com/Josh236061/playlab-prism-studio"
+  },
+  {
+    "id": "time-lattice",
+    "title": "Time Lattice",
+    "category": "4D Designs",
+    "description": "Scrub time and orbit a 3D wire lattice as three different wave patterns reshape it.",
+    "mode": "embed",
+    "url": "projects/time-lattice/index.html",
+    "source": "https://github.com/Josh236061/playlab-time-lattice"
+  },
+  {
+    "id": "cinematic-cutroom",
+    "title": "Cinematic Cutroom",
+    "category": "Cinematic",
+    "description": "Reorder, time, and preview three animated shots in a browser storyboard editor.",
+    "mode": "embed",
+    "url": "projects/cinematic-cutroom/index.html",
+    "source": "https://github.com/Josh236061/playlab-cinematic-cutroom"
   }
 ]

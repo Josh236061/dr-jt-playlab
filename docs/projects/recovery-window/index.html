@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Estimate restore duration and check a recovery-time objective with an offline planning calculator.">
+  <title>Recovery Window</title>
+  <style>
+    :root {
+      color-scheme: dark; font: 16px/1.45 system-ui, sans-serif;
+      --bg: #0d1721; --surface: #162633; --field: #0e1c28; --ink: #f1f8ff;
+      --muted: #b1c5d4; --teal: #a4f4de; --blue: #9ccafb; --edge: #415969; --gold: #ffcb91;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: radial-gradient(ellipse at top right,#1b393e,transparent 26rem),var(--bg); }
+    main { width: min(64rem, 100% - 2rem); margin: auto; padding: clamp(1.5rem, 4vw, 3rem) 0; }
+    h1,h2,p,dl,dd { margin: 0; }
+    h1 { font-size: clamp(2.25rem, 7vw, 4.2rem); letter-spacing: -.075em; line-height: 1.05; }
+    h2 { font-size: 1.25rem; }
+    header p { color: var(--muted); margin-top: .55rem; max-width: 47rem; }
+    .layout { display:grid; grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); gap: 1rem; margin-top: 1.3rem; }
+    .panel { min-width: 0; padding: clamp(1rem, 3vw, 1.5rem); border: 1px solid var(--edge); border-radius: 1.1rem; background: var(--surface); }
+    .fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; margin: 1rem 0; }
+    label { display: block; margin-bottom: .35rem; font-weight: 650; }
+    .compound { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .35rem; }
+    input, select, button { font: inherit; color: var(--ink); background: var(--field); border: 1px solid #658190; border-radius: .5rem; min-height: 44px; }
+    input, select { width: 100%; min-width: 0; padding: .48rem .55rem; }
+    button { padding: .48rem .75rem; cursor: pointer; font-weight: 700; }
+    button:hover { background: #244050; }
+    :focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+    .note, dt { color: var(--muted); }
+    .note { margin-top: .85rem; font-size: .96rem; }
+    .result-label { margin-top: .75rem; color: var(--muted); }
+    #estimate { margin-bottom: .35rem; color: var(--teal); font-size: clamp(2rem, 6vw, 3.55rem); font-weight: 800; letter-spacing: -.045em; line-height: 1.1; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+    #assessment { font-weight: 700; line-height: 1.4; }
+    #assessment[data-state=over] { color: var(--gold); }
+    #assessment[data-state=within] { color: var(--teal); }
+    dl { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: .75rem; margin-top: .95rem; }
+    dd { margin-top: .18rem; font-weight: 750; overflow-wrap: anywhere; }
+    .meter { position: relative; display: flex; height: .7rem; margin-top: .85rem; background: var(--field); border-radius: .35rem; overflow: hidden; }
+    .segment { height: 100%; min-width: 0; }
+    .transfer { background: var(--teal); }.overhead { background: var(--blue); }
+    .target { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--gold); transform: translateX(-100%); }
+    .legend { margin-top: .5rem; display: flex; flex-wrap: wrap; gap: .4rem 1rem; font-size: .875rem; color: var(--muted); }
+    .legend span::before { content: ''; display: inline-block; width: .6rem; height: .6rem; border-radius: .1rem; margin-right: .35rem; background: var(--key); }
+    .legend span:nth-child(1) { --key: var(--teal); }.legend span:nth-child(2) { --key: var(--blue); }.legend span:nth-child(3) { --key: var(--gold); }
+    @media(max-width: 720px) { .layout { grid-template-columns: 1fr; } }
+    @media(max-width: 395px) { .fields { grid-template-columns: 1fr; gap: .65rem; } dl { gap: .62rem; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Recovery Window</h1>
+    <p>Estimate how long a backup restore will take and compare it with your recovery-time objective (RTO).</p>
+  </header>
+  <div class="layout">
+    <section class="panel" aria-labelledby="inputs">
+      <h2 id="inputs">Restore inputs</h2>
+      <form id="plan">
+        <div class="fields">
+          <div>
+            <label for="size">Data to restore</label>
+            <div class="compound">
+              <input id="size" type="number" value="720" min="0.001" max="1000000" step="any" required inputmode="decimal">
+              <select id="size-unit" aria-label="Data size unit"><option>GB</option><option>TB</option><option>GiB</option><option>TiB</option></select>
+            </div>
+          </div>
+          <div>
+            <label for="rate">Effective throughput</label>
+            <div class="compound">
+              <input id="rate" type="number" value="160" min="0.001" max="1000000" step="any" required inputmode="decimal">
+              <select id="rate-unit" aria-label="Throughput unit"><option>MB/s</option><option>Mb/s</option><option>MiB/s</option></select>
+            </div>
+          </div>
+          <div>
+            <label for="overhead">Overhead (min)</label>
+            <input id="overhead" type="number" value="20" min="0" max="1000000" step="any" required inputmode="decimal">
+          </div>
+          <div>
+            <label for="objective">RTO (min)</label>
+            <input id="objective" type="number" value="120" min="0.001" max="1000000" step="any" required inputmode="decimal">
+          </div>
+        </div>
+        <button type="reset">Reset example</button>
+      </form>
+      <p class="note">Use your measured end-to-end throughput. Add setup, service startup, and verification to overhead when they occur outside the transfer.</p>
+    </section>
+    <section class="panel" aria-labelledby="results">
+      <h2 id="results">Recovery estimate</h2>
+      <p class="result-label">Total time</p>
+      <p id="estimate">Calculating…</p>
+      <p id="assessment" role="status"></p>
+      <div id="breakdown">
+        <div class="meter" aria-hidden="true"><div id="transfer-bar" class="segment transfer"></div><div id="overhead-bar" class="segment overhead"></div><div id="target-marker" class="target"></div></div>
+        <div class="legend" aria-hidden="true"><span>Transfer</span><span>Overhead</span><span>RTO</span></div>
+        <dl>
+          <div><dt>Transfer</dt><dd id="transfer"></dd></div>
+          <div><dt>Overhead</dt><dd id="overhead-result"></dd></div>
+          <div><dt>Time vs. objective</dt><dd id="margin"></dd></div>
+          <div><dt>Required throughput</dt><dd id="required"></dd></div>
+        </dl>
+      </div>
+      <p class="note">Estimate assumes a steady transfer rate and sequential overhead. Validate the plan with a timed test restore.</p>
+    </section>
+  </div>
+</main>
+<script>
+  'use strict';
+  const element = id => document.getElementById(id);
+  const form = element('plan');
+  const size = element('size');
+  const rate = element('rate');
+  const overhead = element('overhead');
+  const objective = element('objective');
+  const sizeUnit = element('size-unit');
+  const rateUnit = element('rate-unit');
+  const assessment = element('assessment');
+  const dataUnits = { GB: 1e9, TB: 1e12, GiB: 2 ** 30, TiB: 2 ** 40 };
+  const speedUnits = { 'MB/s': 1e6, 'Mb/s': 1e6 / 8, 'MiB/s': 2 ** 20 };
+  const number = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 4 });
+
+  function duration(seconds) {
+    if (seconds === 0) return '0 s';
+    if (seconds < 1) return '< 1 s';
+    const rounded = Math.round(seconds);
+    const days = Math.floor(rounded / 86400);
+    const hours = Math.floor(rounded / 3600) % 24;
+    const minutes = Math.floor(rounded / 60) % 60;
+    const secs = rounded % 60;
+    if (days) return days.toLocaleString() + 'd ' + hours + 'h';
+    if (hours) return hours + 'h ' + minutes + 'm' + (secs ? ' ' + secs + 's' : '');
+    if (minutes) return minutes + 'm' + (secs ? ' ' + secs + 's' : '');
+    return secs + ' s';
+  }
+
+  function estimate(bytes, bytesPerSecond, overheadSeconds, targetSeconds) {
+    const transfer = bytes / bytesPerSecond;
+    const total = transfer + overheadSeconds;
+    return {
+      transfer,
+      total,
+      margin: targetSeconds - total,
+      required: targetSeconds > overheadSeconds ? bytes / (targetSeconds - overheadSeconds) : null
+    };
+  }
+
+  function update() {
+    const inputsValid = [size, rate, overhead, objective].every(input => input.validity.valid);
+    element('breakdown').hidden = !inputsValid;
+    if (!inputsValid) {
+      element('estimate').textContent = '—';
+      assessment.textContent = 'Enter values within the allowed ranges.';
+      assessment.dataset.state = '';
+      return;
+    }
+
+    const overheadSeconds = overhead.valueAsNumber * 60;
+    const targetSeconds = objective.valueAsNumber * 60;
+    const speedUnit = speedUnits[rateUnit.value];
+    const result = estimate(size.valueAsNumber * dataUnits[sizeUnit.value], rate.valueAsNumber * speedUnit, overheadSeconds, targetSeconds);
+    const meets = result.margin >= -1e-6;
+    const scale = Math.max(result.total, targetSeconds);
+    element('estimate').textContent = duration(result.total);
+    assessment.textContent = meets ? 'Within the selected RTO' : 'Exceeds the selected RTO';
+    assessment.dataset.state = meets ? 'within' : 'over';
+    element('transfer').textContent = duration(result.transfer);
+    element('overhead-result').textContent = duration(overheadSeconds);
+    element('margin').textContent = Math.abs(result.margin) < 1e-6 ? 'At the objective' : duration(Math.abs(result.margin)) + (meets ? ' spare' : ' over');
+    element('required').textContent = result.required === null ? 'No transfer time available' : number.format(result.required / speedUnit) + ' ' + rateUnit.value;
+    element('transfer-bar').style.width = (result.transfer / scale) * 100 + '%';
+    element('overhead-bar').style.width = (overheadSeconds / scale) * 100 + '%';
+    element('target-marker').style.left = (targetSeconds / scale) * 100 + '%';
+  }
+
+  form.addEventListener('input', update);
+  form.addEventListener('change', update);
+  form.addEventListener('reset', () => setTimeout(update, 0));
+  form.addEventListener('submit', event => event.preventDefault());
+  update();
+</script>
+</body>
+</html>

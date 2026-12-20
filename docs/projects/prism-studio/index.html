@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10141e">
+<title>Prism Studio</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui,sans-serif;--bg:#10141e;--panel:#171d29;--text:#eef4ff;--muted:#b9c7db;--line:#35435b;--accent:#a9d8fc}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text)}
+main{max-width:66rem;margin:auto;padding:clamp(1rem,4vw,2.25rem)}
+h1{margin:0;font-size:clamp(2.3rem,6vw,4.1rem);letter-spacing:-.07em;line-height:1}
+p{margin:.6rem 0 0;color:var(--muted);line-height:1.45}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(13rem,18rem);gap:1rem;margin-top:1.2rem;align-items:start}
+.stage{margin:0;border:1px solid var(--line);border-radius:1rem;overflow:hidden;background:#131a28;min-width:0}
+canvas{display:block;width:100%;height:clamp(15rem,52vh,34rem);touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+figcaption{padding:.65rem 1rem;color:var(--muted);border-top:1px solid var(--line)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:1rem;padding:1rem}
+h2{margin:0 0 .85rem;font-size:1.15rem}
+.fields{display:grid;gap:.75rem}
+label{font-weight:650;display:flex;align-items:center;justify-content:space-between;gap:1rem}
+output{font-variant-numeric:tabular-nums;color:var(--accent);font-weight:550}
+select,button,input{font:inherit}
+select,button{color:var(--text);background:#222d3e;border:1px solid #526683;border-radius:.55rem;padding:.45rem .6rem;min-height:2.75rem}
+select{width:100%;margin-top:.28rem}
+input[type=range]{display:block;width:100%;margin:.4rem 0 0;accent-color:var(--accent);min-height:1.8rem}
+button{cursor:pointer;font-weight:650;width:100%;margin-top:.65rem}
+button:hover{background:#2a3a50}
+:focus-visible{outline:3px solid #a9d8fc;outline-offset:3px}
+@media(max-width:650px){.layout{grid-template-columns:1fr}.fields{grid-template-columns:repeat(2,minmax(0,1fr))}canvas{height:clamp(14rem,43vh,25rem)}}
+@media(max-width:360px){.fields{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Prism Studio</h1><p>Shape a 3D scene with faceted forms, materials, and an orbiting camera.</p></header>
+<div class="layout">
+<figure class="stage">
+<canvas id="scene" role="img" aria-label="3D preview of the selected form and material">The 3D preview needs a browser that supports Canvas.</canvas>
+<figcaption id="caption">Drag the scene to orbit, or use the camera controls.</figcaption>
+</figure>
+<section class="panel" aria-labelledby="controls-title">
+<h2 id="controls-title">Scene controls</h2>
+<div class="fields">
+<div><label for="form">Form</label><select id="form"><option value="crystal">Crystal</option><option value="crown">Prism crown</option><option value="arch">Portal</option></select></div>
+<div><label for="material">Material</label><select id="material"><option value="glacier">Glacier</option><option value="solar">Solar</option><option value="orchid">Orchid</option></select></div>
+<div><label for="orbit">Orbit <output for="orbit" id="orbit-value"></output></label><input id="orbit" type="range" min="-180" max="180" value="28"></div>
+<div><label for="tilt">Tilt <output for="tilt" id="tilt-value"></output></label><input id="tilt" type="range" min="-25" max="45" value="12"></div>
+<div><label for="zoom">Zoom <output for="zoom" id="zoom-value"></output></label><input id="zoom" type="range" min="55" max="145" value="100"></div>
+</div>
+<button id="reset" type="button">Reset camera</button>
+</section>
+</div>
+</main>
+<script>
+'use strict';
+const canvas = document.getElementById('scene');
+const context = canvas.getContext('2d');
+const form = document.getElementById('form');
+const material = document.getElementById('material');
+const orbit = document.getElementById('orbit');
+const tilt = document.getElementById('tilt');
+const zoom = document.getElementById('zoom');
+const camera = [orbit, tilt, zoom];
+const radians = Math.PI / 180;
+const tau = 2 * Math.PI;
+
+const materials = {
+  glacier: {hue: 192, glow: '#39718b', edge: '#d1f2ff'},
+  solar: {hue: 31, glow: '#795844', edge: '#ffebba'},
+  orchid: {hue: 284, glow: '#634985', edge: '#f7dbff'}
+};
+
+function facetedCrystal(rings, position = [0, 0, 0], twist = 0) {
+  const sides = 7;
+  const vertices = rings.map(([height, radius], ring) =>
+    Array.from({length: sides}, (_, index) => {
+      const angle = index * tau / sides + twist + ring * .12;
+      return [
+        position[0] + radius * Math.cos(angle),
+        position[1] + height,
+        position[2] + radius * Math.sin(angle)
+      ];
+    })
+  );
+  const faces = [];
+  for (let ring = 0; ring < rings.length - 1; ring++) {
+    for (let index = 0; index < sides; index++) {
+      const next = (index + 1) % sides;
+      const a = vertices[ring][index];
+      const b = vertices[ring + 1][index];
+      const c = vertices[ring + 1][next];
+      const d = vertices[ring][next];
+      if (rings[ring + 1][1] > 0) faces.push([a, b, c]);
+      if (rings[ring][1] > 0) faces.push([a, c, d]);
+    }
+  }
+  if (rings[0][1]) faces.push(vertices[0]);
+  if (rings.at(-1)[1]) faces.push(vertices.at(-1).slice().reverse());
+  return faces;
+}
+
+function makePortal() {
+  const segments = 14;
+  const sides = 6;
+  const rings = Array.from({length: segments}, (_, section) => {
+    const angle = section * tau / segments;
+    return Array.from({length: sides}, (_, index) => {
+      const cross = index * tau / sides;
+      const radius = 1.16 + .26 * Math.cos(cross);
+      return [radius * Math.cos(angle), radius * Math.sin(angle), .36 * Math.sin(cross)];
+    });
+  });
+  return rings.flatMap((ring, section) => {
+    const next = rings[(section + 1) % segments];
+    return ring.flatMap((a, index) => {
+      const j = (index + 1) % sides;
+      return [[a, next[j], ring[j]], [a, next[index], next[j]]];
+    });
+  });
+}
+
+const models = {
+  crystal: facetedCrystal([[-1.35, 0], [-.83, .43], [.30, .78], [.84, .51], [1.46, 0]]),
+  crown: [
+    ...facetedCrystal([[-1.07, .50], [.26, .64], [1.43, 0]]),
+    ...facetedCrystal([[-.60, .22], [.04, .38], [.72, 0]], [-.84, -.22, .10], .3),
+    ...facetedCrystal([[-.71, .23], [.04, .31], [.89, 0]], [.79, -.16, .28], .5),
+    ...facetedCrystal([[-.74, .22], [-.02, .30], [.60, 0]], [.18, -.20, .77], .9)
+  ],
+  arch: makePortal()
+};
+
+function draw() {
+  if (!context) return;
+  const {width, height} = canvas.getBoundingClientRect();
+  if (!width || !height) return;
+  const density = Math.min(window.devicePixelRatio || 1, 2);
+  const pixelsWide = Math.round(width * density);
+  const pixelsHigh = Math.round(height * density);
+  if (canvas.width !== pixelsWide || canvas.height !== pixelsHigh) {
+    canvas.width = pixelsWide;
+    canvas.height = pixelsHigh;
+  }
+  context.setTransform(density, 0, 0, density, 0, 0);
+  const style = materials[material.value];
+  const glow = context.createRadialGradient(width * .5, height * .46, 0, width * .5, height * .46, Math.max(width, height) * .68);
+  glow.addColorStop(0, style.glow);
+  glow.addColorStop(.66, '#182538');
+  glow.addColorStop(1, '#0d1524');
+  context.fillStyle = glow;
+  context.fillRect(0, 0, width, height);
+
+  const yaw = Number(orbit.value) * radians;
+  const pitch = Number(tilt.value) * radians;
+  const yawCos = Math.cos(yaw);
+  const yawSin = Math.sin(yaw);
+  const pitchCos = Math.cos(pitch);
+  const pitchSin = Math.sin(pitch);
+  const frame = Math.min(width, height);
+  const scale = frame * .223 * Number(zoom.value) / 100;
+  const cameraDistance = 6;
+  function rotate([x, y, z]) {
+    const across = x * yawCos + z * yawSin;
+    const depth = z * yawCos - x * yawSin;
+    return [across, y * pitchCos - depth * pitchSin, y * pitchSin + depth * pitchCos];
+  }
+  function project([x, y, z]) {
+    const perspective = cameraDistance / (cameraDistance - z);
+    return [width / 2 + x * scale * perspective, height / 2 - y * scale * perspective];
+  }
+  for (let step = -5; step <= 5; step++) {
+    for (const line of [[[step * .55, -1.66, -2.75], [step * .55, -1.66, 2.75]],
+                        [[-2.75, -1.66, step * .55], [2.75, -1.66, step * .55]]]) {
+      const [from, to] = line.map(point => project(rotate(point)));
+      context.beginPath();
+      context.moveTo(...from);
+      context.lineTo(...to);
+      context.strokeStyle = '#b4d9fb30';
+      context.lineWidth = 1;
+      context.stroke();
+    }
+  }
+  const facets = models[form.value].map((points, index) => {
+    const vertices = points.map(rotate);
+    const depth = vertices.reduce((sum, point) => sum + point[2], 0) / vertices.length;
+    return {vertices, depth, index};
+  }).sort((a, b) => a.depth - b.depth);
+  for (const {vertices, index} of facets) {
+    const [a, b, c] = vertices;
+    const [ux, uy, uz] = b.map((value, i) => value - a[i]);
+    const [vx, vy, vz] = c.map((value, i) => value - a[i]);
+    const normal = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    const length = Math.hypot(...normal);
+    if (!length) continue;
+    const facing = -a[0] * normal[0] - a[1] * normal[1] + (cameraDistance - a[2]) * normal[2];
+    if (facing < 0) continue;
+    const light = Math.max(0, (-normal[0] * .48 + normal[1] * .60 + normal[2] * .63) / length);
+    const hue = style.hue + (index % 6 - 3) * 4 + 21 * (1 - light);
+    const luminance = 31 + light * 35 + index % 4 * 2;
+    const path = vertices.map(project);
+    context.beginPath();
+    context.moveTo(...path[0]);
+    for (const point of path.slice(1)) context.lineTo(...point);
+    context.closePath();
+    context.fillStyle = 'hsl(' + hue + ' 69% ' + luminance + '%)';
+    context.fill();
+    context.strokeStyle = style.edge;
+    context.globalAlpha = .37;
+    context.lineWidth = .85;
+    context.stroke();
+    context.globalAlpha = 1;
+  }
+}
+
+function update() {
+  for (const control of camera) {
+    document.getElementById(control.id + '-value').textContent = control.value + (control === zoom ? '%' : '°');
+  }
+  draw();
+}
+for (const control of camera) control.addEventListener('input', update);
+for (const control of [form, material]) control.addEventListener('change', draw);
+document.getElementById('reset').addEventListener('click', () => {
+  for (const control of camera) control.value = control.defaultValue;
+  update();
+});
+
+let drag;
+canvas.addEventListener('pointerdown', event => {
+  if (!event.isPrimary || event.button !== 0) return;
+  canvas.setPointerCapture(event.pointerId);
+  drag = {id: event.pointerId, x: event.clientX, y: event.clientY};
+});
+canvas.addEventListener('pointermove', event => {
+  if (drag?.id !== event.pointerId) return;
+  const nextOrbit = Number(orbit.value) + (event.clientX - drag.x) * .7;
+  const nextTilt = Number(tilt.value) + (event.clientY - drag.y) * .5;
+  orbit.value = Math.round(((nextOrbit + 180) % 360 + 360) % 360 - 180);
+  tilt.value = Math.round(Math.max(-25, Math.min(45, nextTilt)));
+  drag.x = event.clientX;
+  drag.y = event.clientY;
+  update();
+});
+canvas.addEventListener('lostpointercapture', () => { drag = null; });
+
+if (context) {
+  new ResizeObserver(draw).observe(canvas);
+} else {
+  document.getElementById('caption').textContent = 'The 3D preview needs a browser that supports Canvas.';
+}
+update();
+</script>
+</body>
+</html>

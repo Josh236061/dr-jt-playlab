@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shape Foundry</title>
+<style>
+:root{color-scheme:dark;--bg:#12101b;--surface:#1d192b;--ink:#fff5ee;--muted:#d5c6de;--line:#4d405c;--accent:#ffd389;font:16px/1.45 system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 85% 0%,#352345 0,transparent 55%),var(--bg);color:var(--ink)}
+main{max-width:69rem;margin:auto;padding:clamp(1rem,4vw,2.6rem)}
+h1,h2,p{margin:0}
+h1{font-size:clamp(2.7rem,8vw,5rem);line-height:1;letter-spacing:-.075em;font-weight:850}
+header p{color:var(--muted);margin:.6rem 0 1.2rem}
+.layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(15rem,1fr);gap:1rem;align-items:start}
+figure{border:1px solid var(--line);border-radius:1.1rem;overflow:hidden;background:#1d182b;margin:0}
+canvas{display:block;width:100%;height:auto;aspect-ratio:4/3;background:#241832}
+figcaption{padding:.65rem .9rem;color:var(--muted);font-size:.875rem}
+section{background:var(--surface);padding:1rem;border:1px solid var(--line);border-radius:1.1rem}
+h2{font-size:1.2rem}
+.controls{display:grid;gap:.7rem;margin-top:.8rem}
+label{display:block;font-weight:700;font-size:.94rem}
+select,input,button{font:inherit}
+select,input[type=number],button{min-height:44px;border:1px solid #756482;border-radius:.55rem;padding:.45rem .55rem;background:#2b243b;color:var(--ink)}
+select,input[type=number]{width:100%;margin-top:.2rem}
+input[type=range]{width:100%;margin:.35rem 0 0;accent-color:var(--accent)}
+.seed{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.35rem;align-items:end}
+button{background:var(--accent);border-color:var(--accent);color:#26182a;font-weight:750;cursor:pointer}
+output{font-variant-numeric:tabular-nums;color:var(--accent);float:right}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.status{color:var(--muted);font-size:.875rem;min-height:1.3rem}
+@media(max-width:680px){.layout{grid-template-columns:1fr}main{padding:1rem}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Shape Foundry</h1>
+<p>Build a geometric print from a motif, palette, and repeatable variation.</p>
+</header>
+<div class="layout">
+<figure>
+<canvas id="art" width="960" height="720" role="img" aria-label="Geometric pattern preview"></canvas>
+<figcaption id="caption">Tilework · Saffron · Seed 27</figcaption>
+</figure>
+<section aria-labelledby="controls-title">
+<h2 id="controls-title">Pattern controls</h2>
+<div class="controls">
+<label for="motif">Motif
+<select id="motif"><option value="tiles">Tilework</option><option value="orbit">Orbit</option><option value="ribbons">Ribbons</option></select>
+</label>
+<label for="palette">Palette
+<select id="palette"><option value="saffron">Saffron</option><option value="lagoon">Lagoon</option><option value="plum">Plum</option><option value="paper">Paper &amp; Ink</option></select>
+</label>
+<label for="density">Detail <output id="detail" for="density">6</output>
+<input id="density" type="range" min="3" max="12" value="6">
+</label>
+<div class="seed">
+<label for="seed">Variation seed
+<input id="seed" type="number" inputmode="numeric" min="0" max="99999" step="1" value="27">
+</label>
+<button type="button" id="shuffle">Shuffle</button>
+</div>
+<p class="status" id="status" role="status"></p>
+</div>
+</section>
+</div>
+</main>
+<script>
+'use strict';
+
+const get = id => document.getElementById(id);
+const canvas = get('art');
+const ctx = canvas.getContext('2d');
+const motif = get('motif');
+const palette = get('palette');
+const density = get('density');
+const seed = get('seed');
+const caption = get('caption');
+const detail = get('detail');
+const status = get('status');
+const shuffle = get('shuffle');
+
+const palettes = {
+  saffron: ['#22152e', '#b85b53', '#ffca75', '#ffeac9', '#714b82'],
+  lagoon: ['#092f39', '#237580', '#9ee8c1', '#e8f7ba', '#5095c5'],
+  plum: ['#231743', '#8063af', '#f0a7bb', '#ffdcc5', '#bf6694'],
+  paper: ['#f7eedc', '#9b5541', '#182743', '#d4a15f', '#3c6d66']
+};
+
+function generator(start) {
+  let value = start + 1;
+  return function next() {
+    value = (Math.imul(1664525, value) + 1013904223) >>> 0;
+    return value / 4294967296;
+  };
+}
+
+function circle(x, y, radius, color) {
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
+function tilework(width, height, rows, colors, next) {
+  const side = height / rows;
+  const cols = Math.ceil(width / side);
+  const left = (width - cols * side) / 2;
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const turn = Math.floor(next() * 4);
+      const color = colors[1 + Math.floor(next() * 4)];
+      ctx.save();
+      ctx.translate(left + (col + .5) * side, (row + .5) * side);
+      ctx.rotate(turn * Math.PI / 2);
+      ctx.fillStyle = (row + col) % 2 ? colors[4] : colors[0];
+      ctx.fillRect(-side / 2, -side / 2, side, side);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(-side / 2, -side / 2);
+      ctx.arc(-side / 2, -side / 2, side * .95, 0, Math.PI / 2);
+      ctx.closePath();
+      ctx.fill();
+      circle(-side * .27, -side * .27, side * .105, colors[3]);
+      circle(side * .21, side * .21, side * .05, colors[2]);
+      ctx.restore();
+    }
+  }
+}
+
+function orbits(width, height, rings, colors, next) {
+  const cx = width / 2;
+  const cy = height / 2;
+  const unit = Math.min(cx, cy) / (rings + 1);
+  for (let index = 1; index <= rings; index++) {
+    const radius = index * unit;
+    const angle = next() * Math.PI * 2;
+    const color = colors[1 + index % 4];
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(2, unit * .045);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, radius * 1.25, radius, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = unit * .28;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, radius * 1.25, radius, 0, angle, angle + .68);
+    ctx.stroke();
+    circle(cx + Math.cos(angle + Math.PI) * radius * 1.25, cy + Math.sin(angle + Math.PI) * radius, unit * .15, colors[3]);
+  }
+  circle(cx, cy, unit * .6, colors[2]);
+  circle(cx, cy, unit * .21, colors[0]);
+}
+
+function ribbons(width, height, count, colors, next) {
+  const step = height / count;
+  for (let index = -1; index <= count; index++) {
+    const y = (index + .5) * step;
+    const lift = (next() - .5) * step * 3.25;
+    const widthFactor = next() * .27 + .42;
+    ctx.lineWidth = step * widthFactor;
+    ctx.lineCap = 'square';
+    ctx.strokeStyle = colors[1 + ((index + 4) % 4)];
+    ctx.beginPath();
+    ctx.moveTo(-20, y + step / 2);
+    ctx.bezierCurveTo(width * .22, y + lift, width * .56, y - lift, width * .7, y - step / 2);
+    ctx.quadraticCurveTo(width * .85, y - step * .82, width + 20, y + step * .35);
+    ctx.stroke();
+    ctx.lineWidth = Math.max(1, step * .025);
+    ctx.strokeStyle = colors[3];
+    ctx.stroke();
+  }
+}
+
+function selectedText(select) {
+  return select.selectedOptions[0].textContent;
+}
+
+function render() {
+  if (!ctx) {
+    status.textContent = 'This browser cannot draw the preview.';
+    return;
+  }
+  if (!seed.value || !seed.validity.valid) {
+    status.textContent = 'Enter a whole number from 0 to 99,999.';
+    return;
+  }
+
+  const start = Number(seed.value);
+  const count = Number(density.value);
+  const colors = palettes[palette.value];
+  const next = generator(start);
+  const {width, height} = canvas;
+  ctx.fillStyle = colors[0];
+  ctx.fillRect(0, 0, width, height);
+  if (motif.value === 'tiles') tilework(width, height, count, colors, next);
+  if (motif.value === 'orbit') orbits(width, height, count, colors, next);
+  if (motif.value === 'ribbons') ribbons(width, height, count, colors, next);
+
+  detail.value = count;
+  caption.textContent = selectedText(motif) + ' · ' + selectedText(palette) + ' · Seed ' + start;
+  canvas.setAttribute('aria-label', 'Geometric print. ' + caption.textContent);
+  status.textContent = '';
+}
+
+for (const control of [motif, palette, density, seed]) {
+  control.addEventListener('input', render);
+}
+shuffle.addEventListener('click', () => {
+  const previous = seed.validity.valid && seed.value ? Number(seed.value) : 0;
+  seed.value = (previous + 1 + Math.floor(Math.random() * 99999)) % 100000;
+  render();
+  if (ctx) status.textContent = 'Variation seed changed to ' + seed.value + '.';
+});
+render();
+</script>
+</body>
+</html>

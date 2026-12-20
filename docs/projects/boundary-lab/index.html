@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111522">
+<title>Boundary Lab</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #111522;
+    --panel: #1b2132;
+    --line: #3f4860;
+    --ink: #f5f6fd;
+    --muted: #bbc4df;
+    --blue: #8fb8ff;
+    --amber: #ffb97d;
+    font: 16px system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); background: var(--bg); }
+  main { width: min(970px, 100% - 32px); padding: clamp(23px, 4vw, 44px) 0; margin: auto; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: clamp(2.6rem, 7vw, 4.8rem); line-height: .96; letter-spacing: -.075em; }
+  h2 { font-size: 1.2rem; }
+  p { color: var(--muted); line-height: 1.45; }
+  header p { margin-top: .65rem; max-width: 60ch; }
+  .layout { display: grid; grid-template-columns: 1.48fr 1fr; gap: 14px; margin-top: 19px; }
+  .panel { min-width: 0; padding: clamp(14px, 2.6vw, 21px); background: var(--panel); border: 1px solid var(--line); border-radius: 17px; }
+  .plot-head, .actions { display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; align-items: center; }
+  .axis { display: flex; justify-content: space-between; color: var(--muted); font-size: .875rem; margin-top: 6px; }
+  canvas { display: block; width: 100%; aspect-ratio: 1; height: auto; border: 1px solid #697894; border-radius: 5px; margin-top: 10px; cursor: crosshair; }
+  .legend { margin: 9px 0 2px; display: flex; gap: 16px; flex-wrap: wrap; color: var(--muted); }
+  .blue { color: var(--blue); }
+  .amber { color: var(--amber); }
+  .summary { margin-top: 8px; min-height: 48px; }
+  .tools { display: grid; gap: 13px; align-content: start; }
+  label { display: block; font-weight: 700; margin-bottom: 5px; }
+  select, input, button { font: inherit; min-height: 44px; color: var(--ink); background: #161d2d; border: 1px solid #66718d; border-radius: 7px; padding: 6px 10px; }
+  select, input { width: 100%; }
+  button { cursor: pointer; font-weight: 750; }
+  .primary { color: #151a28; background: var(--blue); border-color: var(--blue); }
+  button:disabled { cursor: default; opacity: .56; }
+  :focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+  .coords { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .actions { justify-content: flex-start; }
+  small { display: block; color: var(--muted); font-size: .875rem; line-height: 1.4; }
+  #notice { min-height: 1.4em; color: var(--amber); }
+  @media (max-width: 700px) {
+    .layout { grid-template-columns: 1fr; }
+    canvas { max-width: 520px; margin-inline: auto; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Boundary Lab</h1>
+    <p>Train a classifier with two groups of dots, then see how its predictions change as you add examples or change the number of neighbors.</p>
+  </header>
+  <div class="layout">
+    <section class="panel" aria-labelledby="map-title">
+      <div class="plot-head"><h2 id="map-title">Prediction map</h2><small id="counts"></small></div>
+      <canvas id="map" width="440" height="440" role="img" aria-label="Decision surface for the training examples. Use the coordinate controls to place a point.">Decision surface. Use the coordinate controls to place a point.</canvas>
+      <div class="axis"><span>X = 0</span><span>Y increases upward</span><span>X = 100</span></div>
+      <div class="legend"><span class="blue">● Blue</span><span class="amber">■ Amber</span><span>◇ Test point</span></div>
+      <p id="prediction" class="summary" role="status"></p>
+    </section>
+    <section class="panel tools" aria-labelledby="tools-title">
+      <h2 id="tools-title">Model controls</h2>
+      <div>
+        <label for="neighbors">Nearest neighbors</label>
+        <select id="neighbors"><option>1</option><option selected>3</option><option>5</option><option>7</option><option>9</option></select>
+        <small id="neighbor-note"></small>
+      </div>
+      <div>
+        <label for="mode">Point to place</label>
+        <select id="mode"><option value="test">Test point</option><option value="blue">Blue training point</option><option value="amber">Amber training point</option></select>
+      </div>
+      <form id="controls" class="tools">
+        <small>Click the map or enter coordinates from 0 to 100.</small>
+        <div class="coords">
+          <div><label for="x">X coordinate</label><input id="x" type="number" min="0" max="100" step="1" value="50" required></div>
+          <div><label for="y">Y coordinate</label><input id="y" type="number" min="0" max="100" step="1" value="50" required></div>
+        </div>
+        <div class="actions"><button class="primary" type="submit">Place point</button><button id="undo" type="button">Undo example</button></div>
+      </form>
+      <div class="actions"><button id="clear" type="button">Clear examples</button><button id="restore" type="button">Restore sample</button></div>
+      <small id="notice" role="status"></small>
+    </section>
+  </div>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const canvas = byId('map');
+const context = canvas.getContext('2d');
+const neighborCount = byId('neighbors');
+const mode = byId('mode');
+const xInput = byId('x');
+const yInput = byId('y');
+const notice = byId('notice');
+const size = canvas.width;
+const padding = 9;
+const span = size - 2 * padding;
+const maxExamples = 120;
+const sample = [
+  {x: 12, y: 61, group: 'blue'}, {x: 25, y: 78, group: 'blue'},
+  {x: 38, y: 64, group: 'blue'}, {x: 26, y: 50, group: 'blue'},
+  {x: 45, y: 82, group: 'blue'}, {x: 16, y: 92, group: 'blue'},
+  {x: 55, y: 31, group: 'amber'}, {x: 70, y: 48, group: 'amber'},
+  {x: 67, y: 16, group: 'amber'}, {x: 82, y: 28, group: 'amber'},
+  {x: 89, y: 49, group: 'amber'}, {x: 89, y: 8, group: 'amber'}
+];
+let training = [...sample];
+let additions = [];
+let probe = {x: 50, y: 50};
+
+function neighborsInUse(requested, count) {
+  const limit = Math.min(requested, count);
+  return limit > 0 && limit % 2 === 0 ? limit - 1 : limit;
+}
+
+function predict(point, examples, k) {
+  if (!k) return null;
+  const nearest = examples.map(example => ({
+    group: example.group,
+    distance: (example.x - point.x) ** 2 + (example.y - point.y) ** 2
+  })).sort((a, b) => a.distance - b.distance).slice(0, k);
+  const blue = nearest.filter(neighbor => neighbor.group === 'blue').length;
+  return {blue, amber: k - blue, group: blue > k / 2 ? 'blue' : 'amber'};
+}
+
+function px(x) { return padding + span * x / 100; }
+function py(y) { return size - px(y); }
+
+function draw(k) {
+  if (!context) return;
+  context.fillStyle = '#151d2c';
+  context.fillRect(0, 0, size, size);
+  if (k) {
+    const tiles = 30;
+    const step = size / tiles;
+    for (let row = 0; row < tiles; row++) {
+      for (let column = 0; column < tiles; column++) {
+        const point = {x: ((column + .5) * step - padding) * 100 / span, y: (size - padding - (row + .5) * step) * 100 / span};
+        const result = predict(point, training, k);
+        context.fillStyle = result.group === 'blue' ? '#344c75' : '#644630';
+        const left = Math.floor(column * step);
+        const top = Math.floor(row * step);
+        context.fillRect(left, top, Math.floor((column + 1) * step) - left, Math.floor((row + 1) * step) - top);
+      }
+    }
+  }
+  context.strokeStyle = '#cbd5f036';
+  context.lineWidth = 1;
+  context.beginPath();
+  for (let coordinate = 0; coordinate <= 100; coordinate += 25) {
+    context.moveTo(px(coordinate), py(0));
+    context.lineTo(px(coordinate), py(100));
+    context.moveTo(px(0), py(coordinate));
+    context.lineTo(px(100), py(coordinate));
+  }
+  context.stroke();
+  for (const point of training) {
+    const x = px(point.x);
+    const y = py(point.y);
+    context.strokeStyle = '#111522';
+    context.lineWidth = 2;
+    if (point.group === 'blue') {
+      context.fillStyle = '#a5c8ff';
+      context.beginPath();
+      context.arc(x, y, 5.5, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+    } else {
+      context.fillStyle = '#ffc18e';
+      context.fillRect(x - 5, y - 5, 10, 10);
+      context.strokeRect(x - 5, y - 5, 10, 10);
+    }
+  }
+  context.save();
+  context.translate(px(probe.x), py(probe.y));
+  context.rotate(Math.PI / 4);
+  context.strokeStyle = '#111522';
+  context.lineWidth = 4;
+  context.strokeRect(-5, -5, 10, 10);
+  context.strokeStyle = '#fff';
+  context.lineWidth = 2;
+  context.strokeRect(-5, -5, 10, 10);
+  context.restore();
+}
+
+function render() {
+  const requested = Number(neighborCount.value);
+  const k = neighborsInUse(requested, training.length);
+  const blue = training.filter(point => point.group === 'blue').length;
+  byId('counts').textContent = blue + ' blue · ' + (training.length - blue) + ' amber';
+  byId('neighbor-note').textContent = k === requested ? 'Each nearby example casts one vote.' : 'Using ' + k + ' of ' + requested + ' requested neighbors with the current examples.';
+  const result = predict(probe, training, k);
+  const point = 'Test point (' + probe.x + ', ' + probe.y + ')';
+  byId('prediction').textContent = result
+    ? point + ' predicts ' + result.group + '. Votes: ' + result.blue + ' blue, ' + result.amber + ' amber.'
+    : 'Add a training point to predict a group for ' + point.toLowerCase() + '.';
+  byId('undo').disabled = !additions.length;
+  byId('clear').disabled = !training.length;
+  draw(k);
+}
+
+function place(x, y) {
+  if (mode.value === 'test') {
+    probe = {x, y};
+    notice.textContent = '';
+  } else {
+    if (training.length >= maxExamples) {
+      notice.textContent = 'The map holds up to 120 examples. Undo or clear examples to add more.';
+      return;
+    }
+    const point = {x, y, group: mode.value};
+    training.push(point);
+    additions.push(point);
+    notice.textContent = 'Added a ' + mode.value + ' example at (' + x + ', ' + y + ').';
+  }
+  render();
+}
+
+function bounded(value) { return Math.round(Math.min(100, Math.max(0, value))); }
+
+canvas.addEventListener('click', event => {
+  const bounds = canvas.getBoundingClientRect();
+  const x = bounded(((event.clientX - bounds.left) * size / bounds.width - padding) * 100 / span);
+  const y = bounded((size - padding - (event.clientY - bounds.top) * size / bounds.height) * 100 / span);
+  xInput.value = x;
+  yInput.value = y;
+  place(x, y);
+});
+byId('controls').addEventListener('submit', event => {
+  event.preventDefault();
+  place(xInput.valueAsNumber, yInput.valueAsNumber);
+});
+neighborCount.addEventListener('change', render);
+byId('undo').addEventListener('click', () => {
+  const point = additions.pop();
+  if (!point) return;
+  training.pop();
+  notice.textContent = 'Undid the last added example.';
+  render();
+});
+byId('clear').addEventListener('click', () => {
+  training = [];
+  additions = [];
+  notice.textContent = 'Training examples cleared.';
+  render();
+});
+byId('restore').addEventListener('click', () => {
+  training = [...sample];
+  additions = [];
+  probe = {x: 50, y: 50};
+  xInput.value = probe.x;
+  yInput.value = probe.y;
+  neighborCount.value = '3';
+  mode.value = 'test';
+  notice.textContent = 'Sample examples restored.';
+  render();
+});
+render();
+</script>
+</body>
+</html>
