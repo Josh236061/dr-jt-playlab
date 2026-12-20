@@ -16,5 +16,15 @@
     "url": "projects/orbit-courier/index.html",
     "source": "https://github.com/Josh236061/playlab-01-orbit-courier",
     "playlabRelease": 1
+  },
+  {
+    "id": "focus-ledger",
+    "title": "Focus Ledger",
+    "category": "Applications",
+    "description": "Plan a focus block, track it with a configurable timer, and copy your session log as CSV.",
+    "mode": "embed",
+    "url": "projects/focus-ledger/index.html",
+    "source": "https://github.com/Josh236061/playlab-02-focus-ledger",
+    "playlabRelease": 2
   }
 ]

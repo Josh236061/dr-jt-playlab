@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f8f6ed">
+<title>Focus Ledger</title>
+<style>
+:root{color-scheme:light;--cream:#f8f6ed;--white:#fffef8;--ink:#182c29;--muted:#526560;--teal:#194f45;--mint:#e0eee1;--border:#ccd8cc;font:16px system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--cream)}
+main{width:min(58rem,100% - 2rem);margin:auto;padding:clamp(1.35rem,4vw,2.75rem) 0}
+h1,h2,p{margin:0}h1{font-size:clamp(2.4rem,7vw,4.4rem);letter-spacing:-.075em;line-height:.97}h2{font-size:1.25rem}
+header p{color:var(--muted);margin-top:.65rem}
+.layout{display:grid;grid-template-columns:minmax(0,1.06fr) minmax(0,1fr);gap:.9rem;margin-top:1.15rem}
+.panel{border:1px solid var(--border);border-radius:1.25rem;padding:clamp(1rem,4vw,1.5rem);background:var(--white);min-width:0}
+.timer-panel{background:var(--mint)}
+label{display:block;font-weight:700;margin-bottom:.3rem}
+input,textarea,button{font:inherit}
+input,textarea{border:1px solid #95ab9e;background:var(--white);color:var(--ink);padding:.55rem .7rem;border-radius:.5rem;width:100%}
+input{min-height:44px}
+:focus-visible{outline:3px solid #315ea2;outline-offset:3px}
+form{display:grid;gap:.9rem;margin-top:1rem}
+.presets,.actions{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center}
+button{color:var(--ink);border:1px solid #95ab9e;border-radius:.5rem;background:var(--white);padding:.45rem .7rem;font-weight:700;min-height:44px;cursor:pointer}
+button[aria-pressed=true]{background:#e2eee4;border-color:var(--teal)}
+button.primary{color:white;background:var(--teal);border-color:var(--teal)}
+button:disabled{opacity:.64;cursor:default}
+.timer{font-size:clamp(3.4rem,12vw,6.1rem);font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.08em;line-height:1;margin:.8rem 0 .5rem}
+progress{accent-color:var(--teal);width:100%;height:.65rem;margin-bottom:.55rem}
+#status{min-height:1.5em;margin-bottom:.65rem;color:var(--muted)}
+.log{margin-top:.9rem}
+.log-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.55rem}
+.log p,.export label{margin-top:.45rem;color:var(--muted)}
+ul{list-style:none;padding:0;margin:.7rem 0 0}
+li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.25rem .7rem;padding:.7rem 0;border-top:1px solid var(--border)}
+li strong{overflow-wrap:anywhere}li span,li time{color:var(--muted)}li time{font-size:.875rem}
+.export{margin-top:1rem}textarea{font-family:ui-monospace,monospace;min-height:6rem;resize:vertical}
+[hidden]{display:none!important}
+@media(max-width:640px){.layout{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Focus Ledger</h1><p>Plan a focus block, work the timer, and see what you finished.</p></header>
+<div class="layout">
+<section class="panel" aria-labelledby="plan-title">
+<h2 id="plan-title">Session plan</h2>
+<form id="plan">
+<div><label for="task">What are you working on?</label><input id="task" maxlength="90" placeholder="e.g. Draft the project outline" required></div>
+<div><label for="minutes">Focus time (1–120 minutes)</label><input id="minutes" type="number" min="1" max="120" required value="25" inputmode="numeric"></div>
+<div class="presets" role="group" aria-label="Duration presets">
+<button type="button" data-minutes="15" aria-pressed="false">15 min</button>
+<button type="button" data-minutes="25" aria-pressed="true">25 min</button>
+<button type="button" data-minutes="50" aria-pressed="false">50 min</button>
+</div>
+<button type="submit" id="start" class="primary">Start focus block</button>
+</form>
+</section>
+<section class="panel timer-panel" aria-labelledby="timer-title">
+<h2 id="timer-title">Focus timer</h2>
+<div id="clock" class="timer" role="timer" aria-label="Time remaining">25:00</div>
+<progress id="progress" max="100" value="0" aria-label="Elapsed focus time"></progress>
+<p id="status" role="status">Ready to focus.</p>
+<div class="actions">
+<button id="pause" type="button" disabled>Pause</button>
+<button id="finish" type="button" disabled>Log and finish</button>
+<button id="reset" type="button" disabled>Reset</button>
+</div>
+</section>
+</div>
+<section class="panel log" aria-labelledby="log-title">
+<div class="log-head"><h2 id="log-title">Session log</h2><button id="export" type="button" disabled>Show CSV</button></div>
+<p id="summary">No sessions logged yet.</p>
+<p id="retention"></p>
+<ul id="records" aria-label="Logged focus sessions"></ul>
+<div id="export-panel" class="export" hidden>
+<label for="csv">CSV export</label><textarea id="csv" readonly></textarea>
+<p>Select and copy the text to save it or open it in a spreadsheet.</p>
+</div>
+</section>
+</main>
+<script>
+'use strict';
+const get = id => document.getElementById(id);
+const form = get('plan');
+const task = get('task');
+const minutes = get('minutes');
+const start = get('start');
+const clock = get('clock');
+const progress = get('progress');
+const message = get('status');
+const pause = get('pause');
+const finish = get('finish');
+const reset = get('reset');
+const exportButton = get('export');
+const exportPanel = get('export-panel');
+const csv = get('csv');
+const records = get('records');
+const presets = [...document.querySelectorAll('[data-minutes]')];
+const storageKey = 'dr-jt-playlab-focus-ledger';
+const date = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeStyle: 'short'});
+let storage;
+let sessions = [];
+let active = null;
+let heartbeat;
+
+try {
+  storage = window.localStorage;
+  const data = JSON.parse(storage.getItem(storageKey) || '[]');
+  if (Array.isArray(data)) {
+    sessions = data.filter(item => item && typeof item.task === 'string' &&
+      typeof item.at === 'string' && Number.isFinite(Date.parse(item.at)) &&
+      Number.isFinite(item.seconds) && item.seconds > 0);
+  }
+} catch {
+  storage = null;
+}
+
+function showRetention() {
+  get('retention').textContent = storage ? 'Session history is stored in this browser.' : 'Session history stays in this page. Copy the CSV before closing.';
+}
+
+function timeLabel(seconds) {
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+}
+
+function planSeconds() {
+  return minutes.validity.valid && minutes.value !== '' ? minutes.valueAsNumber * 60 : 0;
+}
+
+function remainingTime() {
+  return active.deadline === null ? active.left : Math.max(0, active.deadline - Date.now());
+}
+
+function draw() {
+  const remaining = active ? remainingTime() : planSeconds() * 1000;
+  clock.textContent = timeLabel(Math.ceil(remaining / 1000));
+  progress.value = active ? (1 - remaining / active.duration) * 100 : 0;
+}
+
+function updatePlan() {
+  for (const preset of presets) {
+    preset.setAttribute('aria-pressed', String(preset.dataset.minutes === minutes.value));
+  }
+  draw();
+}
+
+function setControls() {
+  const running = active !== null;
+  for (const control of [task, minutes, start, ...presets]) control.disabled = running;
+  for (const control of [pause, finish, reset]) control.disabled = !running;
+  pause.textContent = running && active.deadline === null ? 'Resume' : 'Pause';
+}
+
+function encodeCell(value) {
+  let safe = String(value);
+  if (/^(?:\s*[=+@-]|[\t\r\n])/.test(safe)) safe = "'" + safe;
+  return '"' + safe.replaceAll('"', '""') + '"';
+}
+
+function updateExport() {
+  const lines = sessions.map(item => [item.at, item.task, item.seconds].map(encodeCell).join(','));
+  csv.value = ['Completed at,Task,Focus seconds', ...lines].join('\r\n');
+}
+
+function renderHistory() {
+  records.replaceChildren();
+  for (const item of sessions) {
+    const row = document.createElement('li');
+    const title = document.createElement('strong');
+    const elapsed = document.createElement('span');
+    const timestamp = document.createElement('time');
+    title.textContent = item.task;
+    elapsed.textContent = timeLabel(item.seconds);
+    timestamp.dateTime = item.at;
+    timestamp.textContent = date.format(new Date(item.at));
+    row.append(title, elapsed, timestamp);
+    records.append(row);
+  }
+  const total = sessions.reduce((seconds, item) => seconds + item.seconds, 0);
+  get('summary').textContent = sessions.length
+    ? sessions.length + (sessions.length === 1 ? ' session' : ' sessions') + ' · ' + timeLabel(total) + ' total focus time (min:sec)'
+    : 'No sessions logged yet.';
+  exportButton.disabled = sessions.length === 0;
+  if (!exportPanel.hidden) updateExport();
+}
+
+function clearActive() {
+  clearInterval(heartbeat);
+  active = null;
+  setControls();
+  draw();
+}
+
+function logSession() {
+  const seconds = Math.round((active.duration - remainingTime()) / 1000);
+  if (seconds < 1) {
+    message.textContent = 'Focus for at least one second before logging the block.';
+    return;
+  }
+  const finishedTimer = remainingTime() === 0;
+  sessions.unshift({task: active.task, seconds, at: new Date().toISOString()});
+  if (storage) {
+    try {
+      storage.setItem(storageKey, JSON.stringify(sessions));
+    } catch {
+      storage = null;
+      showRetention();
+    }
+  }
+  clearActive();
+  renderHistory();
+  message.textContent = finishedTimer ? 'Focus block complete and logged.' : 'Focus time logged.';
+}
+
+function tick() {
+  if (!active || active.deadline === null) return;
+  if (remainingTime() === 0) logSession();
+  else draw();
+}
+
+for (const preset of presets) {
+  preset.addEventListener('click', () => {
+    minutes.value = preset.dataset.minutes;
+    updatePlan();
+  });
+}
+minutes.addEventListener('input', updatePlan);
+task.addEventListener('input', () => task.setCustomValidity(''));
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  if (active) return;
+  const label = task.value.trim();
+  if (!label) {
+    task.setCustomValidity('Enter a task for this block.');
+    task.reportValidity();
+    return;
+  }
+  const duration = planSeconds() * 1000;
+  active = {task: label, duration, left: duration, deadline: Date.now() + duration};
+  setControls();
+  draw();
+  message.textContent = 'Focusing on ' + label + '.';
+  heartbeat = setInterval(tick, 200);
+  pause.focus();
+});
+
+pause.addEventListener('click', () => {
+  if (active.deadline === null) {
+    active.deadline = Date.now() + active.left;
+    message.textContent = 'Focus block resumed.';
+  } else {
+    active.left = remainingTime();
+    if (active.left === 0) {
+      logSession();
+      return;
+    }
+    active.deadline = null;
+    message.textContent = 'Focus block paused.';
+  }
+  setControls();
+  draw();
+});
+
+finish.addEventListener('click', logSession);
+reset.addEventListener('click', () => {
+  clearActive();
+  message.textContent = 'Timer reset. The previous block was discarded.';
+  start.focus();
+});
+exportButton.addEventListener('click', () => {
+  exportPanel.hidden = !exportPanel.hidden;
+  exportButton.textContent = exportPanel.hidden ? 'Show CSV' : 'Hide CSV';
+  if (!exportPanel.hidden) {
+    updateExport();
+    csv.focus();
+    csv.select();
+  }
+});
+document.addEventListener('visibilitychange', tick);
+showRetention();
+updatePlan();
+renderHistory();
+</script>
+</body>
+</html>
