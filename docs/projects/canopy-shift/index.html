@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Canopy Shift</title>
+<style>
+  :root {
+    color-scheme: dark;
+    font-family: system-ui, sans-serif;
+    color: #f4f7ef;
+    background: #101912;
+    --panel: #18251b;
+    --border: #354939;
+    --muted: #bbccbd;
+    --mint: #c8f57c;
+    --amber: #ffc179;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; }
+  main { width: min(1120px, 100%); margin: auto; padding: clamp(14px, 3.2vw, 42px); }
+  header { padding: 10px 0 25px; border-bottom: 1px solid var(--border); margin-bottom: 22px; }
+  .eyebrow, .axis, .metric-label { font: 700 .75rem/1.3 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .09em; }
+  .eyebrow { color: var(--mint); margin: 0 0 10px; }
+  h1 { font-size: clamp(2.6rem, 7.5vw, 5.4rem); letter-spacing: -.07em; line-height: .98; margin: 0 0 14px; }
+  h2 { font-size: 1.16rem; margin: 0 0 6px; letter-spacing: -.02em; }
+  p { line-height: 1.55; }
+  header p:last-child { max-width: 61ch; margin: 0; }
+  .muted, .axis, .metric-label, .help { color: var(--muted); }
+  .layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(245px, 1fr); align-items: start; gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 15px; padding: clamp(12px, 2.2vw, 22px); min-width: 0; }
+  .card p { margin: 0 0 12px; }
+  .help { font-size: .86rem; }
+  .plot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 9px; align-items: center; }
+  .axis { text-align: center; }
+  .y-axis { writing-mode: vertical-rl; transform: rotate(180deg); }
+  .x-axis { grid-column: 2; }
+  canvas { width: 100%; height: auto; display: block; cursor: crosshair; border-radius: 7px; }
+  .legend { display: flex; gap: 8px 17px; flex-wrap: wrap; list-style: none; padding: 0; margin: 13px 0 0; font-size: .8rem; color: var(--muted); }
+  .legend li { display: flex; gap: 7px; align-items: center; }
+  .mark { width: 11px; height: 11px; background: var(--mint); border-radius: 50%; }
+  .mark.stressed { background: var(--amber); border-radius: 1px; }
+  .mark.error { border: 2px solid #fff; background: transparent; }
+  .toolbar { display: flex; justify-content: space-between; align-items: start; gap: 8px; flex-wrap: wrap; }
+  button { color: inherit; background: #25382a; border: 1px solid #56735b; border-radius: 7px; min-height: 44px; padding: 6px 12px; font: inherit; cursor: pointer; }
+  button:hover { background: #304b38; }
+  :focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+  .control { margin-top: 11px; }
+  label { display: flex; justify-content: space-between; gap: 6px; align-items: center; font-size: .92rem; font-weight: 650; }
+  output { color: var(--mint); font: 700 .9rem/1.2 ui-monospace, monospace; white-space: nowrap; }
+  input[type=range] { display: block; width: 100%; height: 30px; margin: 1px 0 2px; accent-color: var(--mint); cursor: pointer; }
+  .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin: 15px 0; }
+  .metric { padding: 9px; border-radius: 8px; border: 1px solid var(--border); background: #111c14; }
+  .metric strong { display: block; color: var(--mint); font: 700 1.45rem/1.25 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  .metric-label { font-size: .68rem; }
+  .probe { padding-top: 15px; border-top: 1px solid var(--border); }
+  #prediction { display: block; font-size: 1.02rem; font-weight: 750; margin: 9px 0 3px; color: var(--mint); }
+  #prediction[data-stress="true"] { color: var(--amber); }
+  #probe-details { margin: 0; }
+  #path { margin: 8px 0 0; padding-left: 23px; color: var(--muted); line-height: 1.5; font-size: .8rem; overflow-wrap: anywhere; }
+  details { margin-top: 14px; font-size: .88rem; }
+  summary { cursor: pointer; color: var(--mint); padding-block: 7px; }
+  details p { max-width: 75ch; margin-bottom: 0 !important; }
+  @media (max-width: 720px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="eyebrow">Dr. JT DemoLab · A.I.</p>
+    <h1>Canopy Shift</h1>
+    <p class="muted">Train a decision tree on synthetic greenhouse readings. Shift the moisture sensor and see when the tree misses a stressed plant.</p>
+  </header>
+  <div class="layout">
+    <section class="card" aria-labelledby="field-title">
+      <h2 id="field-title">Prediction map</h2>
+      <p class="help" id="map-help">Shading shows the tree’s predictions. Markers show actual labels for the 120 test plants. Tap the map or use the probe sliders to inspect a reading.</p>
+      <div class="plot">
+        <span class="axis y-axis">Heat index · 0–100</span>
+        <canvas id="map" width="840" height="602" role="img" aria-label="Decision tree prediction map with labeled held-out samples" aria-describedby="map-help">Use the probe sliders and accuracy readouts to explore the model.</canvas>
+        <span class="axis x-axis">Reported moisture · 0–100</span>
+      </div>
+      <ul class="legend">
+        <li><span class="mark" aria-hidden="true"></span>Stable</li>
+        <li><span class="mark stressed" aria-hidden="true"></span>Stressed</li>
+        <li><span class="mark error" aria-hidden="true"></span>Wrong prediction</li>
+        <li><span aria-hidden="true">✛</span> Probe</li>
+      </ul>
+    </section>
+    <section class="card" aria-labelledby="controls-title">
+      <div class="toolbar">
+        <h2 id="controls-title">Model settings</h2>
+        <button id="reset" type="button">Reset</button>
+      </div>
+      <div class="control">
+        <label for="depth">Maximum tree depth <output for="depth" id="depth-value">3</output></label>
+        <input id="depth" type="range" min="1" max="6" value="3">
+      </div>
+      <div class="control">
+        <label for="drift">Moisture sensor offset <output for="drift" id="drift-value">0</output></label>
+        <input id="drift" type="range" min="-35" max="35" value="0" aria-describedby="drift-help">
+        <p class="help" id="drift-help">Positive values make the test sensor read wetter.</p>
+      </div>
+      <div class="metrics" aria-live="polite" aria-atomic="true">
+        <div class="metric"><strong id="train-score">–</strong><span class="metric-label">Training accuracy</span></div>
+        <div class="metric"><strong id="test-score">–</strong><span class="metric-label">Test accuracy</span></div>
+      </div>
+      <div class="probe">
+        <h2>Plant probe</h2>
+        <div class="control">
+          <label for="moisture">True moisture <output for="moisture" id="moisture-value">42</output></label>
+          <input id="moisture" type="range" min="0" max="100" value="42">
+        </div>
+        <div class="control">
+          <label for="heat">Heat index <output for="heat" id="heat-value">76</output></label>
+          <input id="heat" type="range" min="0" max="100" value="76">
+        </div>
+        <div aria-live="polite" aria-atomic="true">
+          <strong id="prediction"></strong>
+          <p class="help" id="probe-details"></p>
+        </div>
+        <ol id="path" aria-label="Decision path"></ol>
+      </div>
+    </section>
+  </div>
+  <details class="card">
+    <summary>How the experiment works</summary>
+    <p class="help">The tree learns from 240 labeled samples by choosing moisture or heat thresholds that reduce Gini impurity. The 120 held-out test plants keep their original labels when the sensor offset changes. Only their reported moisture moves, clipped to the 0–100 scale. The training set stays calibrated. All readings and labels are synthetic.</p>
+  </details>
+</main>
+<script>
+'use strict';
+
+const features = [
+  { key: 'moisture', label: 'Moisture' },
+  { key: 'heat', label: 'Heat' },
+];
+const clamp = value => Math.min(100, Math.max(0, value));
+
+// A stylized greenhouse rule with two curved stress boundaries.
+function isStressed({ moisture, heat }) {
+  const dryBoundary = 22 + 0.0052 * heat * heat;
+  const wetBoundary = 92 - 0.006 * Math.max(0, heat - 52) ** 2;
+  return moisture < dryBoundary || moisture > wetBoundary;
+}
+
+function makeSamples(count, seed) {
+  function random() {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+  return Array.from({ length: count }, () => {
+    const plant = { moisture: random() * 100, heat: random() * 100 };
+    return { ...plant, stressed: isStressed(plant) };
+  });
+}
+
+function impurity(stressed, total) {
+  const fraction = stressed / total;
+  return 2 * fraction * (1 - fraction);
+}
+
+function train(rows, depth) {
+  const stressed = rows.filter(row => row.stressed).length;
+  const leaf = { stressed: stressed * 2 > rows.length };
+  if (!depth || stressed === 0 || stressed === rows.length || rows.length < 8) return leaf;
+
+  let bestScore = impurity(stressed, rows.length);
+  let split;
+  for (const { key } of features) {
+    const sorted = [...rows].sort((a, b) => a[key] - b[key]);
+    let leftStressed = 0;
+    for (let i = 1; i <= sorted.length - 4; i++) {
+      leftStressed += Number(sorted[i - 1].stressed);
+      if (i < 4 || sorted[i - 1][key] === sorted[i][key]) continue;
+      const rightCount = sorted.length - i;
+      const score = (i * impurity(leftStressed, i) +
+        rightCount * impurity(stressed - leftStressed, rightCount)) / sorted.length;
+      if (score >= bestScore - 1e-12) continue;
+      bestScore = score;
+      split = { key, threshold: (sorted[i - 1][key] + sorted[i][key]) / 2, leftCount: i, sorted };
+    }
+  }
+  if (!split) return leaf;
+  const { key, threshold, leftCount, sorted } = split;
+  return {
+    key, threshold,
+    below: train(sorted.slice(0, leftCount), depth - 1),
+    above: train(sorted.slice(leftCount), depth - 1),
+  };
+}
+
+function predict(tree, plant, onSplit) {
+  while (tree.key) {
+    const goesBelow = plant[tree.key] < tree.threshold;
+    onSplit?.(tree, goesBelow);
+    tree = goesBelow ? tree.below : tree.above;
+  }
+  return tree.stressed;
+}
+
+const get = id => document.getElementById(id);
+const controls = Object.fromEntries(['depth', 'drift', 'moisture', 'heat'].map(id => [id, get(id)]));
+const defaults = { depth: 3, drift: 0, moisture: 42, heat: 76 };
+const training = makeSamples(240, 2026);
+const heldOut = makeSamples(120, 4103);
+const canvas = get('map');
+const ctx = canvas.getContext('2d');
+const plot = { x: 54, y: 18, width: canvas.width - 80, height: canvas.height - 66 };
+const toX = value => plot.x + value * plot.width / 100;
+const toY = value => plot.y + (100 - value) * plot.height / 100;
+let tree;
+let samples;
+
+function observed(plant, drift) {
+  return { ...plant, moisture: clamp(plant.moisture + drift) };
+}
+
+function accuracy(rows) {
+  const correct = rows.filter(row => predict(tree, row) === row.stressed).length;
+  return Math.round(100 * correct / rows.length) + '%';
+}
+
+// Draw exact rectangular leaf regions using the trained split thresholds.
+function drawRegions(node, lowX, highX, lowY, highY) {
+  if (!node.key) {
+    ctx.fillStyle = node.stressed ? '#62422c' : '#294f38';
+    ctx.fillRect(toX(lowX), toY(highY), toX(highX) - toX(lowX), toY(lowY) - toY(highY));
+    return;
+  }
+  if (node.key === 'moisture') {
+    drawRegions(node.below, lowX, node.threshold, lowY, highY);
+    drawRegions(node.above, node.threshold, highX, lowY, highY);
+  } else {
+    drawRegions(node.below, lowX, highX, lowY, node.threshold);
+    drawRegions(node.above, lowX, highX, node.threshold, highY);
+  }
+}
+
+function drawMap(probe) {
+  ctx.fillStyle = '#101a13';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  drawRegions(tree, 0, 100, 0, 100);
+  ctx.font = '22px monospace';
+  for (const tick of [0, 25, 50, 75, 100]) {
+    ctx.strokeStyle = '#ffffff33';
+    ctx.beginPath();
+    ctx.moveTo(toX(tick), toY(0));
+    ctx.lineTo(toX(tick), toY(100));
+    ctx.moveTo(toX(0), toY(tick));
+    ctx.lineTo(toX(100), toY(tick));
+    ctx.stroke();
+    ctx.fillStyle = '#d9e5d8';
+    ctx.textAlign = 'center';
+    ctx.fillText(tick, toX(tick), toY(0) + 31);
+    ctx.textAlign = 'right';
+    ctx.fillText(tick, toX(0) - 8, toY(tick) + 7);
+  }
+  for (const plant of samples) {
+    const x = toX(plant.moisture);
+    const y = toY(plant.heat);
+    ctx.fillStyle = plant.stressed ? '#ffc179' : '#c8f57c';
+    ctx.beginPath();
+    if (plant.stressed) ctx.rect(x - 4, y - 4, 8, 8);
+    else ctx.arc(x, y, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    if (predict(tree, plant) !== plant.stressed) {
+      ctx.beginPath();
+      ctx.arc(x, y, 8, 0, Math.PI * 2);
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.lineWidth = 1;
+    }
+  }
+  const x = toX(probe.moisture);
+  const y = toY(probe.heat);
+  ctx.strokeStyle = '#101912';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(x - 14, y);
+  ctx.lineTo(x + 14, y);
+  ctx.moveTo(x, y - 14);
+  ctx.lineTo(x, y + 14);
+  ctx.stroke();
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.lineWidth = 1;
+}
+
+function render(refreshModel = false) {
+  const { depth, drift, moisture, heat } = Object.fromEntries(
+    Object.entries(controls).map(([id, input]) => [id, input.valueAsNumber])
+  );
+  for (const [id, input] of Object.entries(controls)) get(id + '-value').value = input.value;
+  get('drift-value').value = drift > 0 ? '+' + drift : String(drift);
+
+  if (refreshModel) {
+    tree = train(training, depth);
+    get('train-score').textContent = accuracy(training);
+  }
+  samples = heldOut.map(plant => observed(plant, drift));
+  get('test-score').textContent = accuracy(samples);
+
+  const plant = { moisture, heat };
+  const probe = observed(plant, drift);
+  const path = [];
+  const prediction = predict(tree, probe, (node, goesBelow) => {
+    const step = document.createElement('li');
+    const feature = features.find(({ key }) => key === node.key);
+    step.textContent = feature.label + ': ' + probe[node.key] +
+      (goesBelow ? ' < ' : ' ≥ ') + String(Number(node.threshold.toFixed(4)));
+    path.push(step);
+  });
+  const stressed = isStressed(plant);
+  get('path').replaceChildren(...path);
+  get('prediction').textContent = prediction ? 'Predicted stressed' : 'Predicted stable';
+  get('prediction').dataset.stress = String(prediction);
+  get('probe-details').textContent = 'Reported moisture ' + probe.moisture +
+    ' · Actual label: ' + (stressed ? 'stressed' : 'stable') +
+    ' · ' + (prediction === stressed ? 'Match' : 'Mismatch');
+  if (ctx) drawMap(probe);
+}
+
+for (const [id, input] of Object.entries(controls)) {
+  input.addEventListener('input', () => render(id === 'depth'));
+}
+get('reset').addEventListener('click', () => {
+  for (const [id, value] of Object.entries(defaults)) controls[id].value = value;
+  render(true);
+});
+canvas.addEventListener('click', event => {
+  const rect = canvas.getBoundingClientRect();
+  const x = (event.clientX - rect.left) * canvas.width / rect.width;
+  const y = (event.clientY - rect.top) * canvas.height / rect.height;
+  const reported = clamp((x - plot.x) * 100 / plot.width);
+  controls.moisture.value = Math.round(clamp(reported - controls.drift.valueAsNumber));
+  controls.heat.value = Math.round(clamp(100 - (y - plot.y) * 100 / plot.height));
+  render();
+});
+render(true);
+</script>
+</body>
+</html>

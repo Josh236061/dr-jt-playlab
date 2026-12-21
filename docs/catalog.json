@@ -89,5 +89,15 @@
     "mode": "embed",
     "url": "projects/cinematic-cutroom/index.html",
     "source": "https://github.com/Josh236061/playlab-cinematic-cutroom"
+  },
+  {
+    "id": "canopy-shift",
+    "title": "Canopy Shift",
+    "category": "A.I.",
+    "description": "Train a decision tree on synthetic greenhouse data and see how moisture sensor drift changes its predictions.",
+    "mode": "embed",
+    "url": "projects/canopy-shift/index.html",
+    "source": "https://github.com/Josh236061/playlab-03-canopy-shift",
+    "playlabRelease": 3
   }
 ]
