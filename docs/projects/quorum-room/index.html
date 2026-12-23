@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Quorum Room</title>
+<style>
+  :root {
+    color-scheme: dark;
+    font: 16px/1.55 system-ui, sans-serif;
+    background: #0c101e;
+    color: #f5f6ff;
+    --panel: #151b2d;
+    --line: #343d59;
+    --muted: #b7c2df;
+    --blue: #a5c8ff;
+    --green: #9aefc0;
+    --orange: #ffbc8e;
+    --mono: ui-monospace, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; }
+  main { width: min(1100px, 100%); padding: clamp(14px, 3.5vw, 42px); margin: auto; }
+  header { padding: 12px 0 26px; }
+  h1 { font-size: clamp(2.8rem, 8vw, 6.1rem); line-height: .98; letter-spacing: -.075em; margin: 10px 0 12px; }
+  h2 { font-size: 1.15rem; letter-spacing: -.02em; margin: 0 0 5px; }
+  p { margin: 0; }
+  .kicker, .caption { font: 700 .72rem/1.4 var(--mono); text-transform: uppercase; letter-spacing: .09em; }
+  .kicker { color: var(--blue); }
+  .muted, .caption { color: var(--muted); }
+  .lede { max-width: 64ch; }
+  .board { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(240px, 1fr); gap: 12px; align-items: start; }
+  .panel { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 15px; padding: clamp(13px, 2.3vw, 22px); }
+  .panel-header { display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: 10px; padding-bottom: 16px; }
+  .controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 10px; margin: 0 0 14px; }
+  label { display: block; font-size: .88rem; font-weight: 680; margin-bottom: 4px; }
+  button, select { color: inherit; font: inherit; font-size: .9rem; border-radius: 8px; border: 1px solid #536181; background: #212b44; min-height: 44px; cursor: pointer; }
+  select { width: 100%; padding: 6px 9px; }
+  button { padding: 6px 11px; }
+  button:hover, select:hover { background: #2b3756; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .zones { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .zone { padding: 9px; min-width: 0; background: #101726; border: 1px solid var(--line); border-radius: 10px; }
+  .zone h3 { margin: 0 0 3px; font-size: .96rem; }
+  .zone p { font: .74rem/1.4 var(--mono); color: var(--muted); margin-bottom: 9px; }
+  .replica { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 4px; font-family: var(--mono); text-align: left; padding: 6px 8px; }
+  .replica + .replica { margin-top: 5px; }
+  .replica[aria-pressed="true"] { color: var(--green); }
+  .replica[aria-pressed="false"] { color: var(--orange); background: #2c2531; border-color: #6b4d52; }
+  .replica .state { font-size: .73rem; }
+  .replica .state::before { content: ""; display: inline-block; width: .52em; height: .52em; background: currentColor; border-radius: 50%; margin-right: .42em; vertical-align: .08em; }
+  .score { display: flex; gap: 18px; margin: 14px 0; }
+  .score strong { display: block; font: 750 1.9rem/1.15 system-ui, sans-serif; }
+  .verdict { font-size: clamp(1.4rem, 4vw, 2.25rem); line-height: 1.15; letter-spacing: -.045em; font-weight: 780; margin-bottom: 6px; color: var(--green); }
+  .verdict[data-quorum="false"] { color: var(--orange); }
+  .group-title { font-size: .95rem; margin: 17px 0 7px; }
+  .groups { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .groups li { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; background: #101726; border: 1px solid var(--line); border-radius: 8px; padding: 8px 9px; }
+  .groups li[data-majority="true"] { border-color: #548b71; }
+  .groups strong { font-size: .88rem; }
+  .tally { color: var(--muted); font: .79rem/1.4 var(--mono); align-self: center; }
+  .meter { grid-column: 1 / -1; height: 4px; width: 100%; background: #303950; border-radius: 3px; overflow: hidden; }
+  .meter span { display: block; background: var(--blue); height: 100%; }
+  li[data-majority="true"] .meter span { background: var(--green); }
+  details { margin-top: 12px; }
+  details.panel { padding-block: 10px; }
+  summary { cursor: pointer; min-height: 32px; color: var(--blue); font-weight: 650; }
+  details p { padding-bottom: 6px; max-width: 78ch; font-size: .9rem; }
+  @media (max-width: 755px) { .board { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 495px) {
+    .zone { padding: 7px; }
+    .zones { gap: 5px; }
+    .replica { flex-wrap: wrap; padding: 5px; }
+    .caption { letter-spacing: .045em; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="kicker">Dr. JT DemoLab · I.T.</p>
+    <h1>Quorum Room</h1>
+    <p class="muted lede">Take replicas offline or split the network. Find out whether any group can still reach the cluster’s voting majority.</p>
+  </header>
+  <div class="board">
+    <section class="panel" aria-labelledby="cluster-title">
+      <div class="panel-header">
+        <div>
+          <h2 id="cluster-title">Cluster controls</h2>
+          <p class="muted">Use the replica buttons to toggle availability.</p>
+        </div>
+        <button id="reset" type="button">Reset cluster</button>
+      </div>
+      <div class="controls">
+        <div>
+          <label for="size">Voting replicas</label>
+          <select id="size">
+            <option value="3">3 replicas</option>
+            <option value="5" selected>5 replicas</option>
+            <option value="7">7 replicas</option>
+            <option value="9">9 replicas</option>
+          </select>
+        </div>
+        <div>
+          <label for="network">Network state</label>
+          <select id="network">
+            <option value="connected">Fully connected</option>
+            <option value="isolate-a">Isolate Zone A</option>
+            <option value="isolate-b">Isolate Zone B</option>
+            <option value="isolate-c">Isolate Zone C</option>
+            <option value="split">Separate all zones</option>
+          </select>
+        </div>
+      </div>
+      <div class="zones" id="zones"></div>
+    </section>
+    <section class="panel" aria-labelledby="readout-title">
+      <h2 id="readout-title">Quorum status</h2>
+      <div class="score">
+        <div><strong id="online"></strong><span class="caption">Online replicas</span></div>
+        <div><strong id="needed"></strong><span class="caption">Votes required</span></div>
+      </div>
+      <div role="status" aria-atomic="true">
+        <p id="verdict" class="verdict"></p>
+        <p id="explanation" class="muted"></p>
+      </div>
+      <h3 class="group-title">Reachable voting groups</h3>
+      <ul class="groups" id="groups"></ul>
+    </section>
+  </div>
+  <details class="panel">
+    <summary>How votes are counted</summary>
+    <p class="muted">A group needs more than half of all configured voting replicas. Offline replicas still count toward that threshold. During a split, votes count only within each connected group. Replicas are assigned to the three zones in turn, starting with Zone A.</p>
+    <p class="muted">This simulation uses equal votes and fixed membership. It illustrates quorum arithmetic for a synthetic cluster. Elections, replication lag, and reconfiguration are outside the model.</p>
+  </details>
+</main>
+<script>
+'use strict';
+
+const zones = ['A', 'B', 'C'];
+const topology = {
+  connected: [['A', 'B', 'C']],
+  'isolate-a': [['A'], ['B', 'C']],
+  'isolate-b': [['A', 'C'], ['B']],
+  'isolate-c': [['A', 'B'], ['C']],
+  split: [['A'], ['B'], ['C']],
+};
+
+function evaluateCluster(size, partition, offline) {
+  const replicas = Array.from({ length: size }, (_, index) => ({
+    id: index + 1,
+    zone: zones[index % zones.length],
+    online: !offline.has(index + 1),
+  }));
+  const required = Math.floor(size / 2) + 1;
+  const groups = topology[partition].map(region => {
+    const votes = replicas.filter(replica => replica.online && region.includes(replica.zone)).length;
+    return { region, votes };
+  });
+  return {
+    replicas,
+    required,
+    online: replicas.filter(replica => replica.online).length,
+    groups,
+    majority: groups.find(group => group.votes >= required),
+    best: Math.max(...groups.map(group => group.votes)),
+  };
+}
+
+const $ = id => document.getElementById(id);
+const size = $('size');
+const network = $('network');
+const zoneBoard = $('zones');
+const offline = new Set();
+const zoneName = region => region.length === 1 ? 'Zone ' + region[0] : 'Zones ' + region.join(' + ');
+
+function node(tag, content, className) {
+  const item = document.createElement(tag);
+  if (content) item.textContent = content;
+  if (className) item.className = className;
+  return item;
+}
+
+function render() {
+  const cluster = evaluateCluster(Number(size.value), network.value, offline);
+  const focusedReplica = document.activeElement?.dataset.replica;
+  let restoreFocus;
+
+  zoneBoard.replaceChildren(...zones.map(zone => {
+    const card = node('section', '', 'zone');
+    const region = cluster.groups.find(group => group.region.includes(zone)).region;
+    card.append(node('h3', 'Zone ' + zone), node('p', region.length === 1 ? 'Isolated' : 'Linked to ' + region.filter(peer => peer !== zone).join(' + ')));
+    for (const replica of cluster.replicas.filter(replica => replica.zone === zone)) {
+      const button = node('button', '', 'replica');
+      button.type = 'button';
+      button.dataset.replica = String(replica.id);
+      button.setAttribute('aria-label', 'Replica ' + replica.id + ' in Zone ' + zone + ' online');
+      button.setAttribute('aria-pressed', String(replica.online));
+      const display = node('span', 'R' + replica.id);
+      const state = node('span', replica.online ? 'Online' : 'Offline', 'state');
+      button.append(display, state);
+      button.addEventListener('click', () => {
+        if (offline.has(replica.id)) offline.delete(replica.id);
+        else offline.add(replica.id);
+        render();
+      });
+      card.append(button);
+      if (String(replica.id) === focusedReplica) restoreFocus = button;
+    }
+    return card;
+  }));
+  restoreFocus?.focus({ preventScroll: true });
+
+  $('online').textContent = cluster.online + '/' + size.value;
+  $('needed').textContent = cluster.required;
+  $('verdict').dataset.quorum = String(Boolean(cluster.majority));
+  if (cluster.majority) {
+    $('verdict').textContent = 'Quorum available';
+    $('explanation').textContent = zoneName(cluster.majority.region) + ' can reach ' + cluster.majority.votes + ' votes. The cluster requires ' + cluster.required + '.';
+  } else {
+    const shortfall = cluster.required - cluster.best;
+    $('verdict').textContent = 'No quorum';
+    $('explanation').textContent = 'The largest reachable group has ' + cluster.best +
+      (cluster.best === 1 ? ' vote' : ' votes') + ' and needs ' + shortfall + ' more.';
+  }
+
+  $('groups').replaceChildren(...cluster.groups.map(group => {
+    const item = node('li');
+    item.dataset.majority = String(group.votes >= cluster.required);
+    const label = node('strong', zoneName(group.region));
+    const votes = node('span', group.votes + ' / ' + cluster.required + ' needed', 'tally');
+    const meter = node('div', '', 'meter');
+    meter.setAttribute('aria-hidden', 'true');
+    const fill = node('span');
+    fill.style.width = Math.min(100, 100 * group.votes / cluster.required) + '%';
+    meter.append(fill);
+    item.append(label, votes, meter);
+    return item;
+  }));
+}
+
+size.addEventListener('change', () => {
+  const lastReplica = Number(size.value);
+  for (const id of offline) {
+    if (id > lastReplica) offline.delete(id);
+  }
+  render();
+});
+network.addEventListener('change', render);
+$('reset').addEventListener('click', () => {
+  size.value = '5';
+  network.value = 'connected';
+  offline.clear();
+  render();
+});
+render();
+</script>
+</body>
+</html>

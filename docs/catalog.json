@@ -99,5 +99,15 @@
     "url": "projects/canopy-shift/index.html",
     "source": "https://github.com/Josh236061/playlab-03-canopy-shift",
     "playlabRelease": 3
+  },
+  {
+    "id": "quorum-room",
+    "title": "Quorum Room",
+    "category": "I.T.",
+    "description": "Simulate replica outages and network partitions to see which zones can still reach a voting majority.",
+    "mode": "embed",
+    "url": "projects/quorum-room/index.html",
+    "source": "https://github.com/Josh236061/playlab-04-quorum-room",
+    "playlabRelease": 4
   }
 ]
