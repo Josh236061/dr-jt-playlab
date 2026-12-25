@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Tidelight Press</title>
+<style>
+  :root { color-scheme: dark; font: 16px/1.45 system-ui, sans-serif; background: #14151b; color: #f7eee1; --muted: #cfc0af; --brass: #f3bd86; --line: #59493e; }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; }
+  main { max-width: 1240px; margin: auto; padding: clamp(13px, 3.4vw, 42px); }
+  header { display: grid; grid-template-columns: 1fr minmax(210px, 320px); align-items: end; gap: 12px; padding: 4px 0 22px; }
+  .eyebrow, .caption, output { font: 650 .73rem/1.38 ui-monospace, monospace; letter-spacing: .09em; text-transform: uppercase; }
+  .eyebrow { color: var(--brass); margin: 0 0 5px; }
+  h1 { margin: 0; font: 400 clamp(2.5rem, 7vw, 6rem)/.95 Georgia, serif; letter-spacing: -.065em; }
+  .intro { margin: 0; color: var(--muted); max-width: 32ch; }
+  figure { margin: 0; background: #242128; border: 1px solid var(--line); padding: clamp(6px, 1.3vw, 15px); box-shadow: 0 16px 35px #0007; }
+  canvas { display: block; width: 100%; height: auto; background: #302339; }
+  figcaption { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; column-gap: 10px; margin-top: 8px; padding: 0 3px 2px; color: var(--muted); }
+  .caption { color: var(--brass); }
+  .controls { display: grid; grid-template-columns: minmax(150px, .9fr) minmax(120px, .8fr) minmax(155px, 1fr) auto; gap: 14px; align-items: end; margin-top: 15px; padding: 13px; background: #201c23; border: 1px solid #4c4144; }
+  .control { min-width: 0; }
+  label { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0 3px; font-weight: 650; font-size: .9rem; }
+  output { color: var(--brass); white-space: nowrap; }
+  select, button { color: inherit; min-height: 44px; background: #352b31; border: 1px solid #7b5b52; padding: 6px 10px; border-radius: 5px; font: inherit; cursor: pointer; }
+  select { width: 100%; }
+  button { background: #f3bd86; color: #251b1d; font-weight: 750; min-width: 120px; }
+  button:hover { background: #ffcea0; }
+  input[type="range"] { display: block; margin: 0; width: 100%; height: 44px; accent-color: var(--brass); cursor: pointer; }
+  :focus-visible { outline: 2px solid #fff3df; outline-offset: 3px; }
+  .interaction { color: var(--muted); font-size: .83rem; margin: 10px 0 0; }
+  @media (max-width: 800px) { .controls { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 600px) { header { grid-template-columns: 1fr; align-items: start; } .intro { max-width: 52ch; } }
+  @media (max-width: 355px) { .controls { grid-template-columns: 1fr; } }
+</style>
+<script src="coast.js" defer></script>
+</head>
+<body>
+<main>
+  <header>
+    <div><p class="eyebrow">Dr. JT DemoLab · 2D Designs</p><h1>Tidelight Press</h1></div>
+    <p class="intro">Change the inks, raise the wind, and scrub through an illustrated evening on the coast.</p>
+  </header>
+  <figure>
+    <canvas id="coast" width="1200" height="690" role="img" aria-label="Illustrated coast with a cliffside lighthouse, gliding gulls and a bright reflection on the sea">An original coastal print with a cliffside lighthouse and gulls over reflected light.</canvas>
+    <figcaption><span class="caption">Lantern Point</span><span id="edition">Ember Dusk inks</span></figcaption>
+  </figure>
+  <section class="controls" aria-label="Print controls">
+    <div class="control">
+      <label for="palette">Ink palette</label>
+      <select id="palette">
+        <option value="ember">Ember Dusk</option>
+        <option value="lagoon">Verdigris Tide</option>
+        <option value="moon">Violet Moon</option>
+      </select>
+    </div>
+    <div class="control">
+      <label for="wind">Wind <output id="wind-label" for="wind">32%</output></label>
+      <input id="wind" type="range" min="0" max="100" value="32">
+    </div>
+    <div class="control">
+      <label for="time">Timeline <output id="time-label" for="time">3.0 s</output></label>
+      <input id="time" type="range" min="0" max="1000" value="250" aria-describedby="timeline-help">
+    </div>
+    <button id="play" type="button">Play scene</button>
+  </section>
+  <p id="timeline-help" class="interaction">Scrubbing the 12-second loop pauses playback so you can study any frame.</p>
+</main>
+</body>
+</html>

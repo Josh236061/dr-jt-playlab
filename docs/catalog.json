@@ -109,5 +109,16 @@
     "url": "projects/quorum-room/index.html",
     "source": "https://github.com/Josh236061/playlab-04-quorum-room",
     "playlabRelease": 4
+  },
+  {
+    "id": "tidelight-press",
+    "title": "Tidelight Press",
+    "category": "2D Designs",
+    "description": "Change the inks, raise the wind, and scrub through an illustrated coastal scene with moving gulls and a sweeping lighthouse beam.",
+    "mode": "embed",
+    "url": "projects/tidelight-press/index.html",
+    "cover": "projects/tidelight-press/cover.webp",
+    "source": "https://github.com/Josh236061/playlab-05-tidelight-press",
+    "playlabRelease": 5
   }
 ]
