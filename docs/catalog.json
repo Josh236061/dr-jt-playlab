@@ -120,5 +120,16 @@
     "cover": "projects/tidelight-press/cover.webp",
     "source": "https://github.com/Josh236061/playlab-05-tidelight-press",
     "playlabRelease": 5
+  },
+  {
+    "id": "copperwatch-observatory",
+    "title": "Copperwatch Observatory",
+    "category": "3D Designs",
+    "description": "Orbit a 3D mountain observatory, switch between golden hour and blue hour, and slide open the copper dome to reveal the telescope.",
+    "mode": "embed",
+    "url": "projects/copperwatch-observatory/index.html",
+    "cover": "projects/copperwatch-observatory/cover.webp",
+    "source": "https://github.com/Josh236061/playlab-06-copperwatch-observatory",
+    "playlabRelease": 6
   }
 ]
