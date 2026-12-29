@@ -376,6 +376,9 @@ function launch() {
   function endDrag(event){if(drag?.id===event.pointerId)drag=null;}
   for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,endDrag);
   const arrows={ArrowLeft:[-8,0],ArrowRight:[8,0],ArrowUp:[0,6],ArrowDown:[0,-6]};
+  for(const button of document.querySelectorAll('[data-orbit]')){
+    button.addEventListener('click',()=>orbit(...arrows[button.dataset.orbit]));
+  }
   canvas.addEventListener('keydown',event=>{
     if(event.key==='Home'){event.preventDefault();resetCamera();}
     else if(arrows[event.key]){event.preventDefault();orbit(...arrows[event.key]);}
