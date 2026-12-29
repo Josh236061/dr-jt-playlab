@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Lockwater Passage</title>
+<style>
+:root{color-scheme:dark;background:#0e1a1d;color:#f8f0e1;--muted:#bdceca;--mint:#b8e5d7;--warm:#f0b986;--line:#435b5b;font:16px/1.45 system-ui,sans-serif}
+*,*::before,*::after{box-sizing:border-box}body{margin:0}main{max-width:1240px;margin:auto;padding:clamp(12px,2.7vw,29px)}header{display:flex;align-items:end;justify-content:space-between;gap:8px 24px;flex-wrap:wrap;margin-bottom:14px}
+.kicker,.read{font:700 .72rem/1.3 ui-monospace,monospace;letter-spacing:.085em;text-transform:uppercase;color:var(--mint)}p{margin:0}.kicker{margin-bottom:5px}h1{font:400 clamp(2.35rem,6.2vw,4.7rem)/.96 Georgia,serif;letter-spacing:-.055em;margin:0}.description{max-width:33ch;color:var(--muted);font-size:.9rem}
+.workbench{display:grid;grid-template-columns:minmax(0,1fr) minmax(225px,260px);gap:12px;align-items:start}figure{margin:0;background:#17272a;border:1px solid var(--line);min-width:0;box-shadow:0 14px 34px #0005}canvas{display:block;width:100%;height:auto;aspect-ratio:1000/650;cursor:grab;touch-action:none}canvas:active{cursor:grabbing}figcaption{padding:7px 9px;display:flex;justify-content:space-between;gap:5px 12px;flex-wrap:wrap}
+.controls{display:grid;gap:11px;padding:12px;background:#17272a;border:1px solid var(--line)}h2{margin:0;font-size:1.02rem}.summary{display:flex;justify-content:space-between;gap:5px 12px;flex-wrap:wrap}.summary output{color:var(--warm)}label{font-size:.87rem;font-weight:700}button{background:#243a3b;color:inherit;min-height:44px;border:1px solid #577270;border-radius:5px;font:650 .85rem/1.2 system-ui,sans-serif;padding:5px 7px;cursor:pointer}button:hover{background:#304b49}button.primary{background:var(--warm);color:#202726;border-color:#ffd5a6}button.primary:hover{background:#ffd3a1}
+input[type=range]{display:block;width:100%;height:34px;margin:0;accent-color:var(--warm)}:focus-visible{outline:2px solid #fff6dd;outline-offset:3px}canvas:focus-visible{outline-offset:-3px}.row,.chapters,.orbit{display:grid;gap:5px;grid-template-columns:repeat(2,minmax(0,1fr))}.chapters{grid-template-columns:repeat(3,minmax(0,1fr))}.orbit{grid-template-columns:repeat(4,minmax(0,1fr))}.orbit button{font-size:1.05rem}.help{color:var(--muted);font-size:.8rem}.note{min-height:3.5em;color:var(--muted);font-size:.83rem}.time{border-top:1px solid var(--line);padding-top:7px}.view-label{margin:0 0 4px}
+@media(max-width:760px){.workbench{grid-template-columns:minmax(0,1fr)}.description{max-width:none}.panel-bottom{display:grid;gap:7px}.note{min-height:0}}
+</style>
+<script src="lock.js" defer></script>
+</head>
+<body>
+<main>
+<header>
+  <div><p class="kicker">Dr. JT DemoLab · 4D Designs</p><h1>Lockwater Passage</h1></div>
+  <p class="description">Watch a river launch climb a canal lock. Play or scrub 24 seconds of simulated time, and orbit the model at any point.</p>
+</header>
+<div class="workbench">
+  <figure>
+    <canvas id="scene" width="1000" height="650" tabindex="0" aria-label="3D canal lock with a boat, movable gates, and rising chamber water" aria-describedby="orbit-help">An original three-dimensional canal lock with moving gates and a river launch.</canvas>
+    <figcaption><span id="camera" class="read">Azimuth 37° · Elevation 39°</span><span id="level" class="read">Chamber lift 0%</span></figcaption>
+  </figure>
+  <section class="controls" aria-label="Time and camera controls">
+    <div><h2 id="phase">Approach</h2><p id="note" class="note">The downstream gates are open. The launch enters at the lower water level.</p></div>
+    <div class="time">
+      <div class="summary"><label for="timeline">Timeline</label><output id="clock" class="read" for="timeline">0.0 s / 24 s</output></div>
+      <input id="timeline" type="range" min="0" max="24" step="0.1" value="0">
+      <div class="chapters" aria-label="Jump to a stage">
+        <button data-time="0" type="button">Entry</button><button data-time="10" type="button">Lift</button><button data-time="18" type="button">Exit</button>
+      </div>
+    </div>
+    <div class="row"><button id="play" class="primary" type="button">Play passage</button><button id="reset" type="button">Reset view</button></div>
+    <div class="panel-bottom">
+      <p class="read view-label">Orbit view</p>
+      <div class="orbit">
+        <button type="button" data-orbit="left" aria-label="Orbit left">←</button>
+        <button type="button" data-orbit="right" aria-label="Orbit right">→</button>
+        <button type="button" data-orbit="up" aria-label="Orbit up">↑</button>
+        <button type="button" data-orbit="down" aria-label="Orbit down">↓</button>
+      </div>
+      <p id="orbit-help" class="help">Drag the model or use the orbit buttons. Arrow keys orbit when the scene is focused. Scrubbing pauses playback.</p>
+    </div>
+    <p id="error" class="help" role="status" hidden></p>
+  </section>
+</div>
+</main>
+</body>
+</html>

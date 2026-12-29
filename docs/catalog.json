@@ -131,5 +131,16 @@
     "cover": "projects/copperwatch-observatory/cover.webp",
     "source": "https://github.com/Josh236061/playlab-06-copperwatch-observatory",
     "playlabRelease": 6
+  },
+  {
+    "id": "lockwater-passage",
+    "title": "Lockwater Passage",
+    "category": "4D Designs",
+    "description": "Scrub a 24-second canal lock sequence and orbit the 3D scene as the gates move and rising water lifts a river launch.",
+    "mode": "embed",
+    "url": "projects/lockwater-passage/index.html",
+    "cover": "projects/lockwater-passage/cover.webp",
+    "source": "https://github.com/Josh236061/playlab-07-lockwater-passage",
+    "playlabRelease": 7
   }
 ]
