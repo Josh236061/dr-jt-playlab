@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Chroma Relay</title>
+<style>
+:root{color-scheme:dark;background:#161624;color:#fbefed;--muted:#c9bed0;--accent:#f6bd81;--line:#554866;font:16px/1.48 system-ui,sans-serif}
+*,*::before,*::after{box-sizing:border-box}body{margin:0}main{max-width:1200px;margin:auto;padding:clamp(11px,2.8vw,32px)}
+header{display:flex;align-items:end;justify-content:space-between;flex-wrap:wrap;gap:8px 20px;margin-bottom:17px}
+h1{margin:0;font:400 clamp(2.45rem,6.4vw,5.2rem)/.93 Georgia,serif;letter-spacing:-.062em}p{margin:0}.lede{max-width:38ch;font-size:.91rem}
+.kicker,.mono,output{font:700 .74rem/1.33 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.08em;color:var(--accent)}.kicker{margin-bottom:5px}
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(212px,245px);gap:12px;align-items:start}
+figure{margin:0;min-width:0;padding:8px;background:#242032;border:1px solid var(--line);box-shadow:0 13px 32px #0006}
+canvas{width:100%;height:auto;aspect-ratio:840/510;display:block;cursor:crosshair;background:#302138}figcaption{display:flex;gap:5px 14px;flex-wrap:wrap;justify-content:space-between;padding:6px 3px 0}
+.panel{display:grid;gap:10px;padding:12px;background:#242032;border:1px solid var(--line);min-width:0}
+label{font-size:.86rem;font-weight:700;display:block}
+select,button{color:inherit;background:#332a46;border:1px solid #786889;border-radius:5px;min-height:44px;width:100%;padding:7px;font:inherit;font-size:.84rem;cursor:pointer}
+button:hover,select:hover{background:#423456}select{margin-top:3px}
+input[type=range]{display:block;width:100%;margin:0;height:38px;accent-color:var(--accent)}
+:focus-visible{outline:2px solid #fff3d9;outline-offset:3px}canvas:focus-visible{outline-offset:-3px}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:end}
+.split-label{display:flex;justify-content:space-between;align-items:baseline;gap:5px}
+.metrics{display:flex;gap:5px 16px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:9px}
+.metrics strong{display:block;font:700 1.18rem/1.2 system-ui,sans-serif}
+.readouts{margin:0;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:4px 9px;font-size:.82rem}
+.readouts dt{color:var(--muted)}.readouts dd{margin:0;min-width:0;font:600 .84rem/1.3 ui-monospace,monospace;overflow-wrap:anywhere}.swatch{display:inline-block;width:10px;height:10px;border:1px solid #d2c8d5;border-radius:2px;margin-right:6px}
+.help,.lede{color:var(--muted)}.help{font-size:.8rem}
+@media(max-width:740px){.workspace{grid-template-columns:minmax(0,1fr)}.lede{max-width:63ch}}
+</style>
+<script src="chroma.js" defer></script>
+</head>
+<body>
+<main>
+<header>
+  <div><p class="kicker">Dr. JT DemoLab · Technology</p><h1>Chroma Relay</h1></div>
+  <p class="lede">Compare full color with a smaller RGB format. Move the divider, toggle dithering, and inspect any pixel.</p>
+</header>
+<div class="workspace">
+  <figure>
+    <canvas id="image" width="840" height="510" tabindex="0" role="img" aria-label="Split comparison of a rainlit glasshouse in full and reduced color" aria-describedby="probe-help">A dusk glasshouse illustration with warm panes of glass reflected in a rain-soaked courtyard.</canvas>
+    <figcaption><span class="mono">Glasshouse after rain</span><span class="mono">Original left · Converted right</span></figcaption>
+  </figure>
+  <section class="panel" aria-label="Color conversion controls">
+    <div class="row">
+      <div><label for="format">Pixel format</label><select id="format"><option value="332">RGB332</option><option value="565">RGB565</option><option value="888">RGB888</option></select></div>
+      <div><label for="dither">Dithering</label><select id="dither"><option value="off">Off</option><option value="ordered">Ordered 4×4</option></select></div>
+    </div>
+    <div>
+      <div class="split-label"><label for="split">Original width</label><output id="split-label" for="split">50%</output></div>
+      <input id="split" type="range" min="0" max="100" value="50">
+    </div>
+    <div class="metrics">
+      <div><strong id="colors"></strong><span class="mono">Possible colors</span></div>
+      <div><strong id="storage"></strong><span class="mono">Raw size</span></div>
+    </div>
+    <p class="help">Raw size excludes headers and compression.</p>
+    <dl class="readouts">
+      <dt>Pixel</dt><dd id="position"></dd>
+      <dt>Original</dt><dd><span class="swatch" id="original-swatch" aria-hidden="true"></span><span id="original"></span></dd>
+      <dt>Output</dt><dd><span class="swatch" id="output-swatch" aria-hidden="true"></span><span id="converted"></span></dd>
+      <dt>Packed</dt><dd id="packed"></dd>
+    </dl>
+    <p class="help" id="probe-help">Tap the image to sample a pixel. With the image focused, the arrow keys move the probe.</p>
+    <p class="help" id="error" role="status" hidden></p>
+  </section>
+</div>
+</main>
+</body>
+</html>

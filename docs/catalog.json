@@ -142,5 +142,16 @@
     "cover": "projects/lockwater-passage/cover.webp",
     "source": "https://github.com/Josh236061/playlab-07-lockwater-passage",
     "playlabRelease": 7
+  },
+  {
+    "id": "chroma-relay",
+    "title": "Chroma Relay",
+    "category": "Technology",
+    "description": "Compare RGB color depths on an original glasshouse illustration, apply ordered dithering, and inspect individual packed pixels.",
+    "mode": "embed",
+    "url": "projects/chroma-relay/index.html",
+    "cover": "projects/chroma-relay/cover.webp",
+    "source": "https://github.com/Josh236061/playlab-08-chroma-relay",
+    "playlabRelease": 8
   }
 ]
